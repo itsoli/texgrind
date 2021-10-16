@@ -1,0 +1,4 @@
+[submodule "astcenc-sys/vendor"]
+	path = astcenc-sys/vendor
+	url = https://github.com/ARM-software/astc-encoder.git
+	branch = main

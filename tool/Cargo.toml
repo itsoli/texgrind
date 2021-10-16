@@ -1,0 +1,14 @@
+[package]
+name = "texenc"
+version = "0.1.0"
+authors = ["Oliver Paschke <oli.paschke@gmail.com>"]
+edition = "2018"
+
+[dependencies]
+anyhow = "^1.0.44"
+astcenc-sys = { path = "../astcenc-sys" }
+clap = "3.0.0-beta.4"
+derive_builder = "^0.10.2"
+lodepng = "^3.4.6"
+resize = "^0.7.2"
+rgb = "^0.8.27"

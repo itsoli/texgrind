@@ -1,0 +1,9 @@
+[package]
+name = "astcenc-sys"
+version = "0.1.0"
+authors = ["Oliver Paschke <oli.paschke@gmail.com>"]
+edition = "2018"
+
+[build-dependencies]
+bindgen = "^0.59.1"
+cmake = "^0.1.46"
