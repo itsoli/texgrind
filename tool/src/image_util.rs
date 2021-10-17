@@ -1,18 +1,38 @@
-// #[macro_use]
-// extern crate derive_builder;
-
 use lodepng;
 pub use lodepng::Bitmap;
 use rgb::*;
+use std::error;
+use std::fmt;
 use std::mem;
+use std::result;
 
-use crate::error::{Error, Result};
+#[derive(Debug)]
+pub enum ImageError {
+    PngError(lodepng::Error),
+    InvalidSourceBufferSize,
+    InvalidDestinationBufferSize,
+}
 
-impl From<lodepng::Error> for Error {
-    fn from(error: lodepng::Error) -> Self {
-        Error::new(format!("PNG error: {}", error))
+impl error::Error for ImageError {}
+
+impl fmt::Display for ImageError {
+    fn fmt(&self, fmt: &mut fmt::Formatter) -> result::Result<(), fmt::Error> {
+        use self::ImageError::*;
+        match self {
+            PngError(err) => write!(fmt, "{}", err),
+            InvalidSourceBufferSize => write!(fmt, "Invalid source buffer size"),
+            InvalidDestinationBufferSize => write!(fmt, "Invalid destination buffer size"),
+        }
     }
 }
+
+impl From<lodepng::Error> for ImageError {
+    fn from(err: lodepng::Error) -> ImageError {
+        ImageError::PngError(err)
+    }
+}
+
+pub type Result<T> = result::Result<T, ImageError>;
 
 pub fn decode<Bytes: AsRef<[u8]>>(input: Bytes) -> Result<Bitmap<RGBA<u8>>> {
     Ok(lodepng::decode32(input)?)
@@ -35,14 +55,14 @@ fn extend_raw<PixelType: rgb::Pod>(
     background: PixelType,
 ) -> Result<()> {
     if src.len() < width * height * mem::size_of::<PixelType>() {
-        return Err(Error::new("scr buffer size invalid".to_string()));
+        return Err(ImageError::InvalidSourceBufferSize);
     }
 
     let dst_width = left + width + right;
     let dst_height = top + height + bottom;
 
     if dst.len() < dst_width * dst_height * mem::size_of::<PixelType>() {
-        return Err(Error::new("dst buffer size invalid".to_string()));
+        return Err(ImageError::InvalidDestinationBufferSize);
     }
 
     let right_x = left + width;

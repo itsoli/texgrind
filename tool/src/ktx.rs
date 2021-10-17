@@ -1,8 +1,10 @@
-use crate::error::{Error, Result};
-use crate::types::CompressionFormat;
+use crate::types::ColorFormat;
 
+use std::error;
+use std::fmt;
 use std::io::Write;
 use std::mem::transmute;
+use std::result;
 
 /// identifier + header elements (not including key value meta-data pairs)
 const KTX_HEADER_LENGTH: usize = 12 + 13 * 4;
@@ -15,14 +17,47 @@ const KTX_IDENTIFIER: [u8; 12] = [
 /// indicates the endianess of the stored data
 const KTX_ENDIANESS: u32 = 0x04030201;
 
+// ktx data alignment
+const KTX_ALIGNMENT: usize = 4;
+
 // OpenGL 4.5 guaranteed minimum limits
 const GL_MAX_TEXTURE_SIZE: usize = 16384;
 const GL_MAX_3D_TEXTURE_SIZE: usize = 2048;
 const GL_MAX_ARRAY_TEXTURE_LAYERS: usize = 2048;
 
+#[derive(Debug)]
+pub enum KtxError {
+    InvalidWidth,
+    InvalidHeight,
+    InvalidDepth,
+    InvalidNumberOfMipMapLevels,
+    InvalidNumberOfLayers,
+    InvalidNumberOfCubeFaces,
+    InvalidInputLength,
+}
+
+impl error::Error for KtxError {}
+
+impl fmt::Display for KtxError {
+    fn fmt(&self, fmt: &mut fmt::Formatter) -> result::Result<(), fmt::Error> {
+        use self::KtxError::*;
+        match self {
+            InvalidWidth => write!(fmt, "Invalid width"),
+            InvalidHeight => write!(fmt, "Invalid heigh"),
+            InvalidDepth => write!(fmt, "Invalid depth"),
+            InvalidNumberOfMipMapLevels => write!(fmt, "Invalid number of mipmap levels"),
+            InvalidNumberOfLayers => write!(fmt, "Invalid number of layers"),
+            InvalidNumberOfCubeFaces => write!(fmt, "Invalid number of cube faces"),
+            InvalidInputLength => write!(fmt, "Invalid input length"),
+        }
+    }
+}
+
+pub type Result<T> = result::Result<T, KtxError>;
+
 pub struct DataDescriptor {
     /// The format of the image data.
-    pub format: CompressionFormat,
+    pub format: ColorFormat,
     /// The width of the texture image for level 0, in pixels.
     pub width: usize,
     /// The height of the texture image for level 0, in pixels.
@@ -50,7 +85,7 @@ pub struct DataDescriptor {
 impl Default for DataDescriptor {
     fn default() -> Self {
         Self {
-            format: CompressionFormat::ASTC_4x4,
+            format: ColorFormat::ASTC_4x4,
             width: 0,
             height: 0,
             depth: 0,
@@ -62,13 +97,17 @@ impl Default for DataDescriptor {
     }
 }
 
-fn pad4(n: usize) -> usize {
-    (n + 3) / 4 * 4
+fn padded_offset<const ALIGN: usize>(n: usize) -> usize {
+    (n + ALIGN - 1) / ALIGN * ALIGN
+}
+
+fn ktx_padded_offset(n: usize) -> usize {
+    padded_offset::<KTX_ALIGNMENT>(n)
 }
 
 fn key_value_byte_length(key: &str, value: &str) -> usize {
     // u32 byte size + key chars + 0 terminator + value chars + 0 terminator
-    pad4(4 + key.len() + value.len() + 2)
+    ktx_padded_offset(4 + key.len() + value.len() + 2)
 }
 
 struct KtxWriter {
@@ -104,7 +143,7 @@ impl KtxWriter {
     }
 
     pub fn align(&mut self) -> &mut Self {
-        let padded_len = pad4(self.buffer.len());
+        let padded_len = ktx_padded_offset(self.buffer.len());
         while self.buffer.len() < padded_len {
             self.buffer.push(0);
         }
@@ -118,29 +157,29 @@ impl KtxWriter {
 
 pub fn write_ktx(desc: &DataDescriptor, data: &[&[u8]]) -> Result<Vec<u8>> {
     if desc.width == 0 || desc.width > GL_MAX_TEXTURE_SIZE {
-        return Err(Error::new("Invalid width".to_owned()));
+        return Err(KtxError::InvalidWidth);
     }
     if desc.height > GL_MAX_TEXTURE_SIZE {
-        return Err(Error::new("Invalid height".to_owned()));
+        return Err(KtxError::InvalidHeight);
     }
     if (desc.depth != 0 && desc.height == 0) || desc.depth > GL_MAX_3D_TEXTURE_SIZE {
-        return Err(Error::new("Invalid depth".to_owned()));
+        return Err(KtxError::InvalidDepth);
     }
     if desc.levels == 0 {
-        return Err(Error::new("Invalid number of mipmap levels".to_owned()));
+        return Err(KtxError::InvalidNumberOfMipMapLevels);
     }
     if desc.layers > GL_MAX_ARRAY_TEXTURE_LAYERS {
-        return Err(Error::new("Invalid number of layers".to_owned()));
+        return Err(KtxError::InvalidNumberOfLayers);
     }
     if desc.faces != 1 && desc.faces != 6 {
-        return Err(Error::new("Invalid number of cube faces".to_owned()));
+        return Err(KtxError::InvalidNumberOfCubeFaces);
     }
 
     let layers = std::cmp::max(1, desc.layers);
     let expected_input_len = desc.levels * layers * desc.faces;
 
     if data.len() != expected_input_len {
-        return Err(Error::new("Invalid input length".to_owned()));
+        return Err(KtxError::InvalidInputLength);
     }
 
     let key_value_pairs = [[
@@ -151,7 +190,7 @@ pub fn write_ktx(desc: &DataDescriptor, data: &[&[u8]]) -> Result<Vec<u8>> {
     let key_value_data_len = key_value_pairs.iter().fold(0, |len, [key, value]| {
         len + key_value_byte_length(key, value)
     });
-    let image_data_len = data.iter().fold(0, |len, d| len + 4 + pad4(d.len()));
+    let image_data_len = data.iter().fold(0, |len, d| len + 4 + ktx_padded_offset(d.len()));
     let ktx_len = KTX_HEADER_LENGTH + key_value_data_len + image_data_len;
 
     let mut output = KtxWriter::new(ktx_len);

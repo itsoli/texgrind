@@ -13,7 +13,7 @@ use std::io::{self, Read, Write};
 use std::mem::MaybeUninit;
 use std::path::PathBuf;
 
-use types::CompressionFormat;
+use types::ColorFormat;
 use ktx::{DataDescriptor, write_ktx};
 
 use astcenc_sys::{
@@ -23,7 +23,6 @@ use astcenc_sys::{
     astcenc_swz_ASTCENC_SWZ_G, astcenc_swz_ASTCENC_SWZ_R, astcenc_type_ASTCENC_TYPE_U8,
 };
 
-mod error;
 mod image_util;
 mod types;
 mod ktx;
@@ -46,7 +45,7 @@ pub enum ResizeFilter {
     Lanczos3,
 }
 
-// impl CompressionFormat {
+// impl ColorFormat {
 //     fn is_astc(&self) -> bool {
 //         match self {
 //             Self::ASTC_4x4 | Self::ASTC_6x6 => true,
@@ -61,7 +60,7 @@ pub enum ResizeFilter {
 struct Options {
     /// The texture compression format to use
     #[clap(name = "FORMAT", arg_enum)]
-    format: CompressionFormat,
+    format: ColorFormat,
     /// Input file (read from standard input stream if omitted)
     #[clap(name = "INPUT", parse(from_os_str))]
     input: Option<PathBuf>,
@@ -207,7 +206,7 @@ fn main() -> Result<()> {
     }
 
     let desc = DataDescriptor {
-        format: CompressionFormat::ASTC_4x4,
+        format: ColorFormat::ASTC_4x4,
         width: width,
         height: height,
         ..DataDescriptor::default()

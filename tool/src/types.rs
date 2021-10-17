@@ -2,7 +2,7 @@ use clap::ArgEnum;
 
 #[derive(ArgEnum, Debug, Eq, PartialEq)]
 #[allow(non_camel_case_types)]
-pub enum CompressionFormat {
+pub enum ColorFormat {
     ASTC_4x4,
     ASTC_6x6,
     BC1,
