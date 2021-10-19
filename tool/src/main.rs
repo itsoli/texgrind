@@ -1,17 +1,11 @@
-// #[macro_use]
-// extern crate clap;
-
-// extern crate resize;
-
-// use anyhow::{Context, Result};
 use anyhow::{anyhow, Result};
 use clap::{self, crate_authors, crate_name, crate_version, AppSettings, ArgEnum, Clap};
-// use lodepng;
-// use rgb::*;
+use core_affinity;
 use rgb::ComponentBytes;
 use std::io::{self, Read, Write};
 use std::mem::MaybeUninit;
 use std::path::PathBuf;
+use std::thread;
 
 use types::ColorFormat;
 use ktx::{DataDescriptor, write_ktx};
@@ -23,6 +17,7 @@ use astcenc_sys::{
     astcenc_swz_ASTCENC_SWZ_G, astcenc_swz_ASTCENC_SWZ_R, astcenc_type_ASTCENC_TYPE_U8,
 };
 
+mod gl_format;
 mod image_util;
 mod types;
 mod ktx;
@@ -44,15 +39,6 @@ pub enum ResizeFilter {
     /// Resize using Sinc-windowed Sinc with radius of 3.
     Lanczos3,
 }
-
-// impl ColorFormat {
-//     fn is_astc(&self) -> bool {
-//         match self {
-//             Self::ASTC_4x4 | Self::ASTC_6x6 => true,
-//             _ => false,
-//         }
-//     }
-// }
 
 #[derive(Clap, Debug)]
 #[clap(name = crate_name!(), version = crate_version!(), author = crate_authors!())]
@@ -90,6 +76,17 @@ struct Options {
     #[clap(short, long, parse(from_occurrences))]
     verbose: u8,
 }
+
+struct AstcCompressionWorkload {
+    pub context: *mut astcenc_sys::astcenc_context,
+    pub image: *mut astcenc_sys::astcenc_image,
+    pub swizzle: *const astcenc_sys::astcenc_swizzle,
+    pub data_out: *mut u8,
+    pub data_len: astcenc_sys::size_t,
+    // pub error: astcenc_sys::astcenc_error,
+}
+
+unsafe impl Send for AstcCompressionWorkload {}
 
 fn main() -> Result<()> {
     let options: Options = Options::parse();
@@ -147,24 +144,26 @@ fn main() -> Result<()> {
         )
     };
     if astcenc_status != astcenc_error_ASTCENC_SUCCESS {
-        return Err(anyhow!("assda"));
+        return Err(anyhow!(format!("astcenc_config_init {}", astcenc_status)));
     }
     let config = unsafe { config.assume_init() };
 
     let block_count_x = (width as u32 + block_x - 1) / block_x;
     let block_count_y = (height as u32 + block_y - 1) / block_y;
 
-    let thread_count = 1;
+    let core_ids = core_affinity::get_core_ids().unwrap();
+    let thread_count = core_ids.len();
+
     let mut context = MaybeUninit::<*mut astcenc_context>::uninit();
     let astcenc_status = unsafe {
         astcenc_context_alloc(
             &config,
-            thread_count,
+            thread_count as std::os::raw::c_uint,
             context.assume_init_mut() as *mut *mut astcenc_context,
         )
     };
     if astcenc_status != astcenc_error_ASTCENC_SUCCESS {
-        return Err(anyhow!("assda"));
+        return Err(anyhow!(format!("astcenc_context_alloc {}", astcenc_status)));
     }
     let context = unsafe { context.assume_init() };
 
@@ -190,19 +189,53 @@ fn main() -> Result<()> {
         b: astcenc_swz_ASTCENC_SWZ_B,
         a: astcenc_swz_ASTCENC_SWZ_A,
     };
-    let thread_index = 0;
-    let astcenc_status = unsafe {
-        astcenc_compress_image(
-            context,
-            &mut image,
-            &swizzle,
-            comp_data.as_mut_ptr(),
-            comp_len as astcenc_sys::size_t,
-            thread_index,
-        )
-    };
-    if astcenc_status != astcenc_error_ASTCENC_SUCCESS {
-        return Err(anyhow!("assda"));
+
+    if thread_count > 1 {
+        let handles = core_ids.into_iter().enumerate().map(|(thread_index, id)| {
+            let work = AstcCompressionWorkload {
+                context: context,
+                image: &mut image,
+                swizzle: &swizzle,
+                data_out: comp_data.as_mut_ptr(),
+                data_len: comp_len as astcenc_sys::size_t,
+            };
+            thread::spawn(move || {
+                core_affinity::set_for_current(id);
+
+                let astcenc_status = unsafe {
+                    astcenc_compress_image(
+                        work.context,
+                        work.image,
+                        work.swizzle,
+                        work.data_out,
+                        work.data_len,
+                        thread_index as std::os::raw::c_uint,
+                    )
+                };
+                if astcenc_status != astcenc_error_ASTCENC_SUCCESS {
+                    println!("ASTC thread {} error {}", thread_index, astcenc_status);
+                }
+            })
+        }).collect::<Vec<_>>();
+
+        for handle in handles.into_iter() {
+            handle.join().unwrap();
+        }
+    } else {
+        let thread_index: std::os::raw::c_uint = 0;
+        let astcenc_status = unsafe {
+            astcenc_compress_image(
+                context,
+                &mut image,
+                &swizzle,
+                comp_data.as_mut_ptr(),
+                comp_len as astcenc_sys::size_t,
+                thread_index,
+            )
+        };
+        if astcenc_status != astcenc_error_ASTCENC_SUCCESS {
+            return Err(anyhow!(format!("astcenc_compress_image {}", astcenc_status)));
+        }
     }
 
     let desc = DataDescriptor {

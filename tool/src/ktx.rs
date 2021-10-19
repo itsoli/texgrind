@@ -1,3 +1,4 @@
+use crate::gl_format::GLPixelFormat;
 use crate::types::ColorFormat;
 
 use std::error;
@@ -96,6 +97,84 @@ impl Default for DataDescriptor {
         }
     }
 }
+
+/*
+pub struct Encoder {
+    format: ColorFormat,
+    width: usize,
+    height: usize,
+    depth: usize,
+    levels: usize,
+    layers: usize,
+    faces: usize,
+    yflipped: bool,
+}
+
+impl Encoder {
+    pub fn new(format: ColorFormat) -> Self {
+        Self {
+            format,
+            width: 0,
+            height: 0,
+            depth: 0,
+            levels: 1,
+            layers: 0,
+            faces: 1,
+            yflipped: false,
+        }
+    }
+
+    /// The width of the texture image for level 0, in pixels.
+    pub fn set_width(&mut self, width: usize) -> &mut Self {
+        self.width = width;
+        return self;
+    }
+
+    /// The height of the texture image for level 0, in pixels.
+    /// For 1D textures this must be 0.
+    pub fn set_height(&mut self, height: usize) -> &mut Self {
+        self.height = height;
+        return self;
+    }
+
+    /// The depth of the texture image for level 0, in pixels.
+    /// For 2D and cube textures this must be 0.
+    pub fn set_depth(&mut self, depth: usize) -> &mut Self {
+        self.depth = depth;
+        return self;
+    }
+
+    /// The number of mipmap levels.
+    /// This must equal 1 for non-mipmapped textures. For mipmapped textures, it equals the number
+    /// of mipmaps. Mipmaps are stored in order from largest size to smallest size.
+    /// The first mipmap level is always level 0.
+    pub fn set_levels(&mut self, levels: usize) -> &mut Self {
+        self.levels = levels;
+        return self;
+    }
+
+    /// Specifies the number of array elements.
+    /// If the texture is not an array texture, this must equal 0.
+    pub fn set_layers(&mut self, layers: usize) -> &mut Self {
+        self.layers = layers;
+        return self;
+    }
+
+    /// Specifies the number of cubemap faces.
+    /// For cubemaps and cubemap arrays this should be 6. For non cubemaps this should be 1.
+    /// Cube map faces are stored in the order: +X, -X, +Y, -Y, +Z, -Z.
+    pub fn set_faces(&mut self, faces: usize) -> &mut Self {
+        self.faces = faces;
+        return self;
+    }
+
+    /// Specifies wheather the image data is y flipped.
+    pub fn set_yflipped(&mut self, yflipped: bool) -> &mut Self {
+        self.yflipped = yflipped;
+        return self;
+    }
+}
+*/
 
 fn padded_offset<const ALIGN: usize>(n: usize) -> usize {
     (n + ALIGN - 1) / ALIGN * ALIGN
@@ -201,13 +280,15 @@ pub fn write_ktx(desc: &DataDescriptor, data: &[&[u8]]) -> Result<Vec<u8>> {
     // endianess
     output.write_u32(KTX_ENDIANESS);
 
+    let gl = GLPixelFormat::from(desc.format);
+
     // metadata
     output
-        .write_u32(0) // glType
-        .write_u32(0) // glTypeSize
-        .write_u32(0) // glFormat
-        .write_u32(0) // glInternalFormat
-        .write_u32(0) // glBaseInternalFormat
+        .write_u32(gl.gl_type) // glType
+        .write_u32(gl.gl_type_size) // glTypeSize
+        .write_u32(gl.gl_format) // glFormat
+        .write_u32(gl.gl_internal_format) // glInternalFormat
+        .write_u32(gl.gl_base_internal_format) // glBaseInternalFormat
         .write_u32(desc.width as u32) // pixelWidth
         .write_u32(desc.height as u32) // pixelHeight
         .write_u32(desc.depth as u32) // pixelDepth
