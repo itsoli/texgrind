@@ -1,9 +1,11 @@
 use anyhow::{anyhow, Result};
 use clap::{self, crate_name, crate_version, Parser};
 use core_affinity;
-use resize;
-use rgb::ComponentBytes;
-use std::io::{self, Read, Write};
+// use resize;
+// use rgb::ComponentBytes;
+use spng;
+use std::fs;
+use std::io::{self, Write};
 use std::mem::MaybeUninit;
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -20,7 +22,7 @@ use astcenc_sys::{
 };
 
 mod gl_format;
-mod image_util;
+// mod image_util;
 mod ktx;
 mod types;
 
@@ -87,19 +89,36 @@ fn main() -> Result<()> {
     let options: Options = Options::parse();
     // println!("{:#?}", options);
 
-    let mut input_image = {
-        let buffer = if let Some(input) = options.input {
-            std::fs::read(input)?
+    // let mut input_image = {
+    //     let buffer = if let Some(input) = options.input {
+    //         std::fs::read(input)?
+    //     } else {
+    //         let mut buffer = Vec::new();
+    //         io::stdin().read_to_end(&mut buffer)?;
+    //         buffer
+    //     };
+    //     // image_util::decode(&buffer)?
+    // };
+
+    // let mut width = input_image.width;
+    // let mut height = input_image.height;
+
+    let (image_info, mut input_image) = {
+        let (mut stdin_read, mut file_read);
+        let reader: &mut dyn io::Read = if let Some(input) = options.input {
+            file_read = fs::File::open(input)?;
+            &mut file_read
         } else {
-            let mut buffer = Vec::new();
-            io::stdin().read_to_end(&mut buffer)?;
-            buffer
+            stdin_read = io::stdin();
+            &mut stdin_read
         };
-        image_util::decode(&buffer)?
+        spng::decode(reader, spng::Format::Png)?
     };
 
-    let mut width = input_image.width;
-    let mut height = input_image.height;
+    println!("Loaded {:?}", image_info);
+
+    let mut width = image_info.width as usize;
+    let mut height = image_info.height as usize;
 
     if let Some(pot) = options.pot {
         match pot {
@@ -193,7 +212,8 @@ fn main() -> Result<()> {
     }
     let context = unsafe { context.assume_init() };
 
-    let d = input_image.buffer.as_bytes_mut().as_mut_ptr();
+    // let d = input_image.buffer.as_bytes_mut().as_mut_ptr();
+    let d = input_image.as_mut_ptr();
     let mut image = astcenc_image {
         dim_x: width as u32,
         dim_y: height as u32,
@@ -256,7 +276,7 @@ fn main() -> Result<()> {
             })
             .collect::<Vec<_>>();
 
-        let mut astcenc_thread_status = Vec::with_capacity(thread_count);
+        let mut astcenc_thread_status = Vec::<(astcenc_error, usize)>::with_capacity(thread_count);
         for thread_index in 0..thread_count {
             let status = rx.recv().unwrap_or(666);
             if status != astcenc_error_ASTCENC_SUCCESS {

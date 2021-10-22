@@ -1,3 +1,4 @@
+/*
 use lodepng;
 pub use lodepng::Bitmap;
 use rgb::*;
@@ -162,3 +163,5 @@ pub fn extend<PixelType: rgb::Pod>(
 
     Ok(Bitmap::<PixelType> { buffer: output_buffer, width: output_width, height: output_height })
 }
+
+*/
