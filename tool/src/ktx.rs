@@ -86,7 +86,7 @@ pub struct DataDescriptor {
 impl Default for DataDescriptor {
     fn default() -> Self {
         Self {
-            format: ColorFormat::ASTC_4x4,
+            format: ColorFormat::ASTC(4, 4),
             width: 0,
             height: 0,
             depth: 0,
@@ -176,17 +176,17 @@ impl Encoder {
 }
 */
 
-fn padded_offset<const ALIGN: usize>(n: usize) -> usize {
-    (n + ALIGN - 1) / ALIGN * ALIGN
+fn aligned_offset<const ALIGNMENT: usize>(n: usize) -> usize {
+    (n + ALIGNMENT - 1) / ALIGNMENT * ALIGNMENT
 }
 
-fn ktx_padded_offset(n: usize) -> usize {
-    padded_offset::<KTX_ALIGNMENT>(n)
+fn ktx_aligned_offset(n: usize) -> usize {
+    aligned_offset::<KTX_ALIGNMENT>(n)
 }
 
 fn key_value_byte_length(key: &str, value: &str) -> usize {
     // u32 byte size + key chars + 0 terminator + value chars + 0 terminator
-    ktx_padded_offset(4 + key.len() + value.len() + 2)
+    ktx_aligned_offset(4 + key.len() + value.len() + 2)
 }
 
 struct KtxWriter {
@@ -222,7 +222,7 @@ impl KtxWriter {
     }
 
     pub fn align(&mut self) -> &mut Self {
-        let padded_len = ktx_padded_offset(self.buffer.len());
+        let padded_len = ktx_aligned_offset(self.buffer.len());
         while self.buffer.len() < padded_len {
             self.buffer.push(0);
         }
@@ -269,7 +269,7 @@ pub fn write_ktx(desc: &DataDescriptor, data: &[&[u8]]) -> Result<Vec<u8>> {
     let key_value_data_len = key_value_pairs.iter().fold(0, |len, [key, value]| {
         len + key_value_byte_length(key, value)
     });
-    let image_data_len = data.iter().fold(0, |len, d| len + 4 + ktx_padded_offset(d.len()));
+    let image_data_len = data.iter().fold(0, |len, d| len + 4 + ktx_aligned_offset(d.len()));
     let ktx_len = KTX_HEADER_LENGTH + key_value_data_len + image_data_len;
 
     let mut output = KtxWriter::new(ktx_len);

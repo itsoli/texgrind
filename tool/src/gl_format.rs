@@ -2,6 +2,8 @@ use crate::types::ColorFormat;
 
 pub type GLenum = u32;
 
+pub const GL_INVALID_ENUM: GLenum = 0x0500;
+
 // pub const GL_RED: GLenum = 0x1903;
 // pub const GL_RG: GLenum = 0x8227;
 // pub const GL_RGB: GLenum = 0x1907;
@@ -100,11 +102,13 @@ pub const GL_COMPRESSED_RGBA_ASTC_6x6: GLenum = 0x93b4;
 fn to_gl_internal_format(format: ColorFormat) -> GLenum {
     use ColorFormat::*;
     match format {
-        ASTC_4x4 => GL_COMPRESSED_RGBA_ASTC_4x4,
+        ASTC(4, 4) => GL_COMPRESSED_RGBA_ASTC_4x4,
+        ASTC(6, 6) => GL_COMPRESSED_RGBA_ASTC_6x6,
+        // ASTC_4x4 => GL_COMPRESSED_RGBA_ASTC_4x4,
         // ASTC_5x4 => GL_COMPRESSED_RGBA_ASTC_5x4,
         // ASTC_5x5 => GL_COMPRESSED_RGBA_ASTC_5x5,
         // ASTC_6x5 => GL_COMPRESSED_RGBA_ASTC_6x5,
-        ASTC_6x6 => GL_COMPRESSED_RGBA_ASTC_6x6,
+        // ASTC_6x6 => GL_COMPRESSED_RGBA_ASTC_6x6,
         // ASTC_8x5 => GL_COMPRESSED_RGBA_ASTC_8x5,
         // ASTC_8x6 => GL_COMPRESSED_RGBA_ASTC_8x6,
         // ASTC_8x8 => GL_COMPRESSED_RGBA_ASTC_8x8,
@@ -135,6 +139,7 @@ fn to_gl_internal_format(format: ColorFormat) -> GLenum {
         // BC1_ALPHA => GL_COMPRESSED_RGBA_S3TC_DXT1,
         // BC2 => GL_COMPRESSED_RGBA_S3TC_DXT3,
         // BC3 => GL_COMPRESSED_RGBA_S3TC_DXT5,
+        _ => GL_INVALID_ENUM,
     }
 }
 

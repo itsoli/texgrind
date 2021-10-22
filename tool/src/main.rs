@@ -1,48 +1,34 @@
 use anyhow::{anyhow, Result};
-use clap::{self, crate_authors, crate_name, crate_version, AppSettings, ArgEnum, Clap};
+use clap::{self, crate_name, crate_version, Parser};
 use core_affinity;
+use resize;
 use rgb::ComponentBytes;
 use std::io::{self, Read, Write};
 use std::mem::MaybeUninit;
 use std::path::PathBuf;
+use std::sync::mpsc;
 use std::thread;
 
-use types::ColorFormat;
-use ktx::{DataDescriptor, write_ktx};
+use ktx::{write_ktx, DataDescriptor};
+use types::{ColorFormat, ResizeFilter, Sign};
 
 use astcenc_sys::{
     astcenc_compress_image, astcenc_config, astcenc_config_init, astcenc_context,
-    astcenc_context_alloc, astcenc_error_ASTCENC_SUCCESS, astcenc_image,
+    astcenc_context_alloc, astcenc_error, astcenc_error_ASTCENC_SUCCESS, astcenc_image,
     astcenc_swizzle, astcenc_swz_ASTCENC_SWZ_A, astcenc_swz_ASTCENC_SWZ_B,
     astcenc_swz_ASTCENC_SWZ_G, astcenc_swz_ASTCENC_SWZ_R, astcenc_type_ASTCENC_TYPE_U8,
 };
 
 mod gl_format;
 mod image_util;
-mod types;
 mod ktx;
+mod types;
 
-// use crate::image_util::{decode_image};
-
-/// Resizing filter to use.
-// #[derive(Debug, Eq, PartialEq, Clap)]
-#[derive(ArgEnum, Debug, Eq, PartialEq)]
-pub enum ResizeFilter {
-    /// Point resizing.
-    Point,
-    /// Triangle (bilinear) resizing.
-    Triangle,
-    /// Catmull-Rom (bicubic) resizing.
-    Catrom,
-    /// Resize using Mitchell-Netravali filter.
-    Mitchell,
-    /// Resize using Sinc-windowed Sinc with radius of 3.
-    Lanczos3,
-}
-
-#[derive(Clap, Debug)]
-#[clap(name = crate_name!(), version = crate_version!(), author = crate_authors!())]
-#[clap(setting = AppSettings::ColoredHelp)]
+#[derive(Parser, Debug)]
+// #[clap(name = crate_name!(), version = crate_version!(), author = crate_authors!())]
+// #[clap(name = crate_name!(), version = crate_version!(), color = clap::ColorChoice::Auto)]
+#[clap(name = crate_name!(), version = crate_version!())]
+// #[clap(setting = AppSettings::ColoredHelp)]
 struct Options {
     /// The texture compression format to use
     #[clap(name = "FORMAT", arg_enum)]
@@ -58,19 +44,19 @@ struct Options {
     #[clap(short, long, default_value = "80")]
     quality: f64,
     /// Interpolation filter to use when resizing
-    #[clap(short, long, arg_enum, default_value = "lanczos3")]
+    #[clap(long, arg_enum, default_value = "lanczos3")]
     filter: ResizeFilter,
     /// Disable generation of mipmap levels
-    #[clap(short, long)]
+    #[clap(long)]
     no_mipmaps: bool,
     /// Ensure image dimensions are a power of two (downscale if necessary)
-    #[clap(short, long)]
-    pot: bool,
+    #[clap(long, arg_enum, value_name = "+|-")]
+    pot: Option<Option<Sign>>,
     /// Ensure all image dimensions are equal (downscale if necessary)
-    #[clap(short, long)]
-    square: bool,
+    #[clap(long, arg_enum, value_name = "+|-")]
+    square: Option<Option<Sign>>,
     /// Flip image in the vertical axis prior to compression
-    #[clap(short, long)]
+    #[clap(long)]
     yflip: bool,
     /// Verbose mode (-v, -vv, -vvv, etc.)
     #[clap(short, long, parse(from_occurrences))]
@@ -88,9 +74,18 @@ struct AstcCompressionWorkload {
 
 unsafe impl Send for AstcCompressionWorkload {}
 
+fn prev_power_of_two(x: usize) -> usize {
+    let next = x.next_power_of_two();
+    if x == next {
+        x
+    } else {
+        next >> 1
+    }
+}
+
 fn main() -> Result<()> {
     let options: Options = Options::parse();
-    println!("{:#?}", options);
+    // println!("{:#?}", options);
 
     let mut input_image = {
         let buffer = if let Some(input) = options.input {
@@ -106,18 +101,49 @@ fn main() -> Result<()> {
     let mut width = input_image.width;
     let mut height = input_image.height;
 
-    if options.pot {
-        width = width.next_power_of_two();
-        height = height.next_power_of_two();
-    }
-
-    if options.square {
-        if width < height {
-            width = height;
-        } else if height < width {
-            height = width;
+    if let Some(pot) = options.pot {
+        match pot {
+            Some(Sign::Negative) => {
+                width = prev_power_of_two(width);
+                height = prev_power_of_two(height);
+            }
+            _ => {
+                width = width.next_power_of_two();
+                height = height.next_power_of_two();
+            }
         }
     }
+
+    if let Some(square) = options.square {
+        match square {
+            Some(Sign::Negative) => {
+                if width > height {
+                    width = height;
+                } else if height > width {
+                    height = width;
+                }
+            }
+            _ => {
+                if width < height {
+                    width = height;
+                } else if height < width {
+                    height = width;
+                }
+            }
+        }
+    }
+
+    // if width != input_image.width || height != input_image.height {
+    //     let filter = options.filter.into();
+    //     let mut resizer = resize::new(
+    //         input_image.width,
+    //         input_image.height,
+    //         width,
+    //         height,
+    //         resize::Pixel::RGBA8,
+    //         filter,
+    //     )?;
+    // }
 
     // let mut ob = vec![0, width * height * 4];
 
@@ -191,32 +217,66 @@ fn main() -> Result<()> {
     };
 
     if thread_count > 1 {
-        let handles = core_ids.into_iter().enumerate().map(|(thread_index, id)| {
-            let work = AstcCompressionWorkload {
-                context: context,
-                image: &mut image,
-                swizzle: &swizzle,
-                data_out: comp_data.as_mut_ptr(),
-                data_len: comp_len as astcenc_sys::size_t,
-            };
-            thread::spawn(move || {
-                core_affinity::set_for_current(id);
+        let (tx, rx) = mpsc::channel();
 
-                let astcenc_status = unsafe {
-                    astcenc_compress_image(
-                        work.context,
-                        work.image,
-                        work.swizzle,
-                        work.data_out,
-                        work.data_len,
-                        thread_index as std::os::raw::c_uint,
-                    )
+        let handles = (&core_ids[0..thread_count])
+            .iter()
+            .enumerate()
+            .map(|(thread_index, id)| {
+                let id = id.clone();
+                let tx = tx.clone();
+                let work = AstcCompressionWorkload {
+                    context: context,
+                    image: &mut image,
+                    swizzle: &swizzle,
+                    data_out: comp_data.as_mut_ptr(),
+                    data_len: comp_len as astcenc_sys::size_t,
                 };
-                if astcenc_status != astcenc_error_ASTCENC_SUCCESS {
-                    println!("ASTC thread {} error {}", thread_index, astcenc_status);
-                }
+
+                thread::spawn(move || {
+                    core_affinity::set_for_current(id);
+
+                    let astcenc_status = unsafe {
+                        astcenc_compress_image(
+                            work.context,
+                            work.image,
+                            work.swizzle,
+                            work.data_out,
+                            work.data_len,
+                            thread_index as std::os::raw::c_uint,
+                        )
+                    };
+                    // if astcenc_status != astcenc_error_ASTCENC_SUCCESS {
+                    //     println!("ASTC thread {} error {}", thread_index, astcenc_status);
+                    // }
+                    // println!("astcenc_compress_image {} signal", thread_index);
+                    tx.send(astcenc_status).unwrap();
+                    // println!("astcenc_compress_image {} done", thread_index);
+                })
             })
-        }).collect::<Vec<_>>();
+            .collect::<Vec<_>>();
+
+        let mut astcenc_thread_status = Vec::with_capacity(thread_count);
+        for thread_index in 0..thread_count {
+            let status = rx.recv().unwrap_or(666);
+            if status != astcenc_error_ASTCENC_SUCCESS {
+                astcenc_thread_status.push((status, thread_index));
+            }
+        }
+
+        if astcenc_thread_status.len() > 0 {
+            return Err(anyhow!(format!(
+                "astcenc_compress_image {}",
+                astcenc_thread_status
+                    .iter()
+                    .map(|(thread_index, status)| format!(
+                        "thread #{} status={}",
+                        thread_index, status
+                    ))
+                    .collect::<Vec<String>>()
+                    .join(", ")
+            )));
+        }
 
         for handle in handles.into_iter() {
             handle.join().unwrap();
@@ -234,12 +294,15 @@ fn main() -> Result<()> {
             )
         };
         if astcenc_status != astcenc_error_ASTCENC_SUCCESS {
-            return Err(anyhow!(format!("astcenc_compress_image {}", astcenc_status)));
+            return Err(anyhow!(format!(
+                "astcenc_compress_image {}",
+                astcenc_status
+            )));
         }
     }
 
     let desc = DataDescriptor {
-        format: ColorFormat::ASTC_4x4,
+        format: ColorFormat::ASTC(4, 4),
         width: width,
         height: height,
         ..DataDescriptor::default()

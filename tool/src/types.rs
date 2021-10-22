@@ -1,12 +1,35 @@
-use clap::ArgEnum;
+use clap::{ArgEnum, ArgValue};
+use resize;
+use std::error;
+use std::fmt;
+use std::result;
+use std::str::FromStr;
 
-#[derive(ArgEnum, Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Debug)]
+pub enum Error {
+    InvalidEnumStringValue,
+}
+
+impl error::Error for Error {}
+
+impl fmt::Display for Error {
+    fn fmt(&self, fmt: &mut fmt::Formatter) -> result::Result<(), fmt::Error> {
+        use self::Error::*;
+        match self {
+            InvalidEnumStringValue => write!(fmt, "Invalid enum string value"),
+        }
+    }
+}
+
+// #[derive(ArgEnum, Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[allow(non_camel_case_types)]
 pub enum ColorFormat {
     /// 128-bit RGB+A, 4x4 block
-    ASTC_4x4,
+    // ASTC_4x4,
     /// 128-bit RGB+A, 6x6 block
-    ASTC_6x6,
+    // ASTC_6x6,
+    ASTC(u8, u8),
     // 24-bit RGB, 64-bit 4x4 block (2-bit color / 4 opaque colors)
     // BC1,
     // 32-bit RGBA, 128-bit 4x4 block (2-bit color + 3-bit interpolated alpha -> gradient alpha)
@@ -15,14 +38,197 @@ pub enum ColorFormat {
     // ETC2,
 }
 
-// impl ColorFormat {
-//     fn is_astc(&self) -> bool {
+/*
+impl From<ColorFormat> for usize {
+    fn from(format: ColorFormat) -> usize {
+        use ColorFormat::*;
+        match format {
+            ASTC(4, 4) => 0,
+            ASTC(6, 6) => 1,
+            _ => panic!("Trying to convert invalid ColorFormat value"),
+        }
+    }
+}
+
+impl From<usize> for ColorFormat {
+    fn from(index: usize) -> ColorFormat {
+        use ColorFormat::*;
+        match format {
+            ASTC(4, 4) => 0,
+            ASTC(6, 6) => 1,
+            _ => panic!("Trying to convert invalid ColorFormat value"),
+        }
+    }
+}
+*/
+
+// impl Into<usize> for ColorFormat {
+//     fn into(&self) -> usize {
+//         use ColorFormat::*;
 //         match self {
-//             Self::ASTC_4x4 | Self::ASTC_6x6 => true,
-//             _ => false,
+//             ASTC(4, 4) => 0,
+//             ASTC(6, 6) => 1,
+//             _ => panic!("Trying to convert invalid ColorFormat value"),
 //         }
 //     }
 // }
+
+// #[allow(non_upper_case_globals)]
+// const ASTC_4x4_STR: &'static str = "astc_4x4";
+// #[allow(non_upper_case_globals)]
+// const ASTC_6x6_STR: &'static str = "astc_6x6";
+
+// fn arg_equal(arg_str: &'static str, input: &str, case_insensitive: bool) -> bool {
+//     if !case_insensitive {
+//         return arg_str == input;
+//     }
+//     if arg_str.len() != input.len() {
+//         return false;
+//     }
+//     for (a, b) in arg_str.chars().zip(input.chars()) {
+//         match b.to_lowercase().next() {
+//             Some(b) => {
+//                 if a != b {
+//                     return false;
+//                 }
+//             }
+//             None => return false,
+//         }
+//     }
+//     true
+// }
+
+impl ArgEnum for ColorFormat {
+    /// All possible argument choices, in display order.
+    // static VARIANTS: &'static [&'static str] = &[ASTC_4x4_STR, ASTC_6x6_STR];
+
+
+    /// All possible argument values, in display order.
+    fn value_variants<'a>() -> &'a [Self] {
+        use ColorFormat::*;
+        const VALUES: [ColorFormat; 2] = [ASTC(4, 4), ASTC(6, 6)];
+        &VALUES
+    }
+
+    // /// Parse an argument into `Self`.
+    // fn from_str(input: &str, case_insensitive: bool) -> Result<Self, String> {
+    //     use ColorFormat::*;
+    //     if arg_equal(ASTC_4x4_STR, input, case_insensitive) {
+    //         Ok(ASTC(4, 4))
+    //     } else if arg_equal(ASTC_6x6_STR, input, case_insensitive) {
+    //         Ok(ASTC(6, 6))
+    //     } else {
+    //         Err("".to_owned())
+    //     }
+    // }
+
+    // /// The canonical argument value.
+    // ///
+    // /// The value is `None` for skipped variants.
+    // fn as_arg(&self) -> Option<&'static str> {
+    //     use ColorFormat::*;
+    //     match self {
+    //         ASTC(4, 4) => Some(ASTC_4x4_STR),
+    //         ASTC(6, 6) => Some(ASTC_6x6_STR),
+    //         _ => None,
+    //     }
+    // }
+
+    /// The canonical argument value.
+    ///
+    /// The value is `None` for skipped variants.
+    fn to_arg_value<'a>(&self) -> Option<ArgValue<'a>> {
+        use ColorFormat::*;
+        match self {
+            ASTC(4, 4) => Some(ArgValue::new("astc_4x4")),
+            ASTC(6, 6) => Some(ArgValue::new("astc_6x6")),
+            _ => None,
+        }
+    }
+}
+
+// impl ColorFormat {
+//     fn is_astc(&self) -> bool {
+//         use ColorFormat::*;
+//         match self {
+//             ASTC_4x4 | ASTC_6x6 => true,
+//             _ => false,
+//         }
+//     }
+
+//     // fn astc_block_size()
+// }
+
+/// Used to specify down or upscale for an operation.
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum Sign {
+    /// Negative.
+    Negative,
+    /// Positive.
+    Positive,
+}
+
+impl ArgEnum for Sign {
+    /// All possible argument values, in display order.
+    fn value_variants<'a>() -> &'a [Self] {
+        const VALUES: [Sign; 2] = [Sign::Positive, Sign::Negative];
+        &VALUES
+    }
+
+    /// The canonical argument value.
+    ///
+    /// The value is `None` for skipped variants.
+    fn to_arg_value<'a>(&self) -> Option<ArgValue<'a>> {
+        match self {
+            Sign::Negative => Some(ArgValue::new("-")),
+            Sign::Positive => Some(ArgValue::new("+")),
+        }
+    }
+}
+
+impl FromStr for Sign {
+    type Err = Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::value_variants()
+            .iter()
+            .find(|v| {
+                v.to_arg_value()
+                    .unwrap()
+                    .get_name() == s
+            })
+            .cloned()
+            .ok_or_else(|| Error::InvalidEnumStringValue)
+    }
+}
+
+/// Resizing filter to use.
+#[derive(ArgEnum, Copy, Clone, Debug, Eq, PartialEq)]
+pub enum ResizeFilter {
+    /// Point resizing.
+    Point,
+    /// Triangle (bilinear) resizing.
+    Triangle,
+    /// Catmull-Rom (bicubic) resizing.
+    Catrom,
+    /// Resize using Mitchell-Netravali filter.
+    Mitchell,
+    /// Resize using Sinc-windowed Sinc with radius of 3.
+    Lanczos3,
+}
+
+impl Into<resize::Type> for ResizeFilter {
+    fn into(self) -> resize::Type {
+        use ResizeFilter::*;
+        match self {
+            Point => resize::Type::Point,
+            Triangle => resize::Type::Triangle,
+            Catrom => resize::Type::Catrom,
+            Mitchell => resize::Type::Mitchell,
+            Lanczos3 => resize::Type::Lanczos3,
+        }
+    }
+}
 
 /*
 // Adaptive Scalable Texture Compression (ASTC)
