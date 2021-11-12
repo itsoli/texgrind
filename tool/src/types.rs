@@ -24,7 +24,7 @@ impl fmt::Display for Error {
 // #[derive(ArgEnum, Clone, Copy, Debug, Eq, PartialEq)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[allow(non_camel_case_types)]
-pub enum ColorFormat {
+pub enum CompressionFormat {
     /// 128-bit RGB+A, 4x4 block
     // ASTC_4x4,
     /// 128-bit RGB+A, 6x6 block
@@ -39,36 +39,36 @@ pub enum ColorFormat {
 }
 
 /*
-impl From<ColorFormat> for usize {
-    fn from(format: ColorFormat) -> usize {
-        use ColorFormat::*;
+impl From<CompressionFormat> for usize {
+    fn from(format: CompressionFormat) -> usize {
+        use CompressionFormat::*;
         match format {
             ASTC(4, 4) => 0,
             ASTC(6, 6) => 1,
-            _ => panic!("Trying to convert invalid ColorFormat value"),
+            _ => panic!("Trying to convert invalid CompressionFormat value"),
         }
     }
 }
 
-impl From<usize> for ColorFormat {
-    fn from(index: usize) -> ColorFormat {
-        use ColorFormat::*;
+impl From<usize> for CompressionFormat {
+    fn from(index: usize) -> CompressionFormat {
+        use CompressionFormat::*;
         match format {
             ASTC(4, 4) => 0,
             ASTC(6, 6) => 1,
-            _ => panic!("Trying to convert invalid ColorFormat value"),
+            _ => panic!("Trying to convert invalid CompressionFormat value"),
         }
     }
 }
 */
 
-// impl Into<usize> for ColorFormat {
+// impl Into<usize> for CompressionFormat {
 //     fn into(&self) -> usize {
-//         use ColorFormat::*;
+//         use CompressionFormat::*;
 //         match self {
 //             ASTC(4, 4) => 0,
 //             ASTC(6, 6) => 1,
-//             _ => panic!("Trying to convert invalid ColorFormat value"),
+//             _ => panic!("Trying to convert invalid CompressionFormat value"),
 //         }
 //     }
 // }
@@ -98,21 +98,21 @@ impl From<usize> for ColorFormat {
 //     true
 // }
 
-impl ArgEnum for ColorFormat {
+impl ArgEnum for CompressionFormat {
     /// All possible argument choices, in display order.
     // static VARIANTS: &'static [&'static str] = &[ASTC_4x4_STR, ASTC_6x6_STR];
 
 
     /// All possible argument values, in display order.
     fn value_variants<'a>() -> &'a [Self] {
-        use ColorFormat::*;
-        const VALUES: [ColorFormat; 2] = [ASTC(4, 4), ASTC(6, 6)];
+        use CompressionFormat::*;
+        const VALUES: [CompressionFormat; 2] = [ASTC(4, 4), ASTC(6, 6)];
         &VALUES
     }
 
     // /// Parse an argument into `Self`.
     // fn from_str(input: &str, case_insensitive: bool) -> Result<Self, String> {
-    //     use ColorFormat::*;
+    //     use CompressionFormat::*;
     //     if arg_equal(ASTC_4x4_STR, input, case_insensitive) {
     //         Ok(ASTC(4, 4))
     //     } else if arg_equal(ASTC_6x6_STR, input, case_insensitive) {
@@ -126,7 +126,7 @@ impl ArgEnum for ColorFormat {
     // ///
     // /// The value is `None` for skipped variants.
     // fn as_arg(&self) -> Option<&'static str> {
-    //     use ColorFormat::*;
+    //     use CompressionFormat::*;
     //     match self {
     //         ASTC(4, 4) => Some(ASTC_4x4_STR),
     //         ASTC(6, 6) => Some(ASTC_6x6_STR),
@@ -138,7 +138,7 @@ impl ArgEnum for ColorFormat {
     ///
     /// The value is `None` for skipped variants.
     fn to_arg_value<'a>(&self) -> Option<ArgValue<'a>> {
-        use ColorFormat::*;
+        use CompressionFormat::*;
         match self {
             ASTC(4, 4) => Some(ArgValue::new("astc_4x4")),
             ASTC(6, 6) => Some(ArgValue::new("astc_6x6")),
@@ -147,9 +147,9 @@ impl ArgEnum for ColorFormat {
     }
 }
 
-// impl ColorFormat {
+// impl CompressionFormat {
 //     fn is_astc(&self) -> bool {
-//         use ColorFormat::*;
+//         use CompressionFormat::*;
 //         match self {
 //             ASTC_4x4 | ASTC_6x6 => true,
 //             _ => false,
@@ -158,6 +158,97 @@ impl ArgEnum for ColorFormat {
 
 //     // fn astc_block_size()
 // }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ColorFormat {
+    L,
+    LA,
+    RGB,
+    RGBA,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ChannelType {
+    U8,
+    U16,
+    F32,
+}
+
+impl ChannelType {
+    pub fn bits(self) -> usize {
+        match self {
+            ChannelType::U8 => 8,
+            ChannelType::U16 => 16,
+            ChannelType::F32 => 32,
+        }
+    }
+
+    pub fn byte_size(self) -> usize {
+        self.bits() / 8
+    }
+}
+
+// #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+// pub enum DynamicRange {
+//     LDR,
+//     HDR,
+// }
+
+// #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+// pub enum ColorProfile {
+//     Linear(DynamicRange),
+//     SRGB(DynamicRange),
+// }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ColorSpace {
+    Linear,
+    SRGB,
+}
+
+#[derive(Debug)]
+pub struct InputImageInfo {
+    pub width: usize,
+    pub height: usize,
+    pub color_format: ColorFormat,
+    pub channel_type: ChannelType,
+    pub color_space: ColorSpace,
+}
+
+// ---
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BlockSize {
+    D1(u8),
+    D2(u8, u8),
+    D3(u8, u8, u8),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AstcColorProfile {
+    LDR,
+    SRGB,
+    HDR,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BcColorSpace {
+    Linear,
+    SRGB,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ColorFormatXX {
+    ASTC(BlockSize, AstcColorProfile),
+    // 24-bit RGB, 64-bit 4x4 block (2-bit color / 4 opaque colors)
+    BC1(BcColorSpace),
+    // 32-bit RGBA, 128-bit 4x4 block (2-bit color + 3-bit interpolated alpha -> gradient alpha)
+    BC3(BcColorSpace),
+    // ETC1,
+    // ETC2,
+}
+
+// ---
 
 /// Used to specify down or upscale for an operation.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -229,6 +320,12 @@ impl Into<resize::Type> for ResizeFilter {
         }
     }
 }
+
+// pub(crate) fn new_vec_u8_uninitialized(len: usize) -> Vec<u8> {
+//     let mut vec = Vec::<u8>::with_capacity(len);
+//     unsafe { vec.set_len(len) };
+//     vec
+// }
 
 /*
 // Adaptive Scalable Texture Compression (ASTC)

@@ -1,4 +1,4 @@
-use crate::types::ColorFormat;
+use crate::types::CompressionFormat;
 
 pub type GLenum = u32;
 
@@ -99,8 +99,8 @@ pub const GL_COMPRESSED_RGBA_ASTC_6x6: GLenum = 0x93b4;
 // pub const GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT3: GLenum = 0x8c4e;
 // pub const GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5: GLenum = 0x8c4f;
 
-fn to_gl_internal_format(format: ColorFormat) -> GLenum {
-    use ColorFormat::*;
+fn to_gl_internal_format(format: CompressionFormat) -> GLenum {
+    use CompressionFormat::*;
     match format {
         ASTC(4, 4) => GL_COMPRESSED_RGBA_ASTC_4x4,
         ASTC(6, 6) => GL_COMPRESSED_RGBA_ASTC_6x6,
@@ -143,8 +143,8 @@ fn to_gl_internal_format(format: ColorFormat) -> GLenum {
     }
 }
 
-fn to_gl_base_internal_format(format: ColorFormat) -> GLenum {
-    // use ColorFormat::*;
+fn to_gl_base_internal_format(format: CompressionFormat) -> GLenum {
+    // use CompressionFormat::*;
     match format {
         // ETC_R8G8B8 | ETC2_R8G8B8 | BC1 => GL_RGB,
         _ => GL_RGBA,
@@ -164,8 +164,8 @@ pub struct GLPixelFormat {
     pub gl_base_internal_format: GLenum,
 }
 
-impl From<ColorFormat> for GLPixelFormat {
-    fn from(format: ColorFormat) -> Self {
+impl From<CompressionFormat> for GLPixelFormat {
+    fn from(format: CompressionFormat) -> Self {
         Self {
             gl_type: 0,
             gl_type_size: 1,

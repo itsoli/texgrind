@@ -1,30 +1,48 @@
 use anyhow::{anyhow, Result};
 use clap::{self, crate_name, crate_version, Parser};
-use core_affinity;
-// use resize;
-// use rgb::ComponentBytes;
-use spng;
+use futures::executor::{block_on, ThreadPool};
+use futures::future::join_all;
+use futures::task::SpawnExt;
+use num_cpus;
+use std::error;
+use std::fmt;
 use std::fs;
 use std::io::{self, Write};
 use std::mem::MaybeUninit;
 use std::path::PathBuf;
-use std::sync::mpsc;
-use std::thread;
+use std::result;
 
 use ktx::{write_ktx, DataDescriptor};
-use types::{ColorFormat, ResizeFilter, Sign};
+use types::{ColorFormat, CompressionFormat, ResizeFilter, Sign};
 
 use astcenc_sys::{
-    astcenc_compress_image, astcenc_config, astcenc_config_init, astcenc_context,
-    astcenc_context_alloc, astcenc_error, astcenc_error_ASTCENC_SUCCESS, astcenc_image,
-    astcenc_swizzle, astcenc_swz_ASTCENC_SWZ_A, astcenc_swz_ASTCENC_SWZ_B,
-    astcenc_swz_ASTCENC_SWZ_G, astcenc_swz_ASTCENC_SWZ_R, astcenc_type_ASTCENC_TYPE_U8,
+    astcenc_compress_image, astcenc_compress_reset, astcenc_config, astcenc_config_init,
+    astcenc_context, astcenc_context_alloc, astcenc_context_free, astcenc_error_ASTCENC_SUCCESS,
+    astcenc_image, astcenc_swizzle, astcenc_swz_ASTCENC_SWZ_1, astcenc_swz_ASTCENC_SWZ_A,
+    astcenc_swz_ASTCENC_SWZ_B, astcenc_swz_ASTCENC_SWZ_G, astcenc_swz_ASTCENC_SWZ_R,
+    astcenc_type_ASTCENC_TYPE_U8,
 };
 
 mod gl_format;
-// mod image_util;
+mod image;
 mod ktx;
 mod types;
+
+#[derive(Debug)]
+pub enum Error {
+    Invalid,
+}
+
+impl error::Error for Error {}
+
+impl fmt::Display for Error {
+    fn fmt(&self, fmt: &mut fmt::Formatter) -> result::Result<(), fmt::Error> {
+        use crate::Error::*;
+        match self {
+            Invalid => write!(fmt, "Invalid"),
+        }
+    }
+}
 
 #[derive(Parser, Debug)]
 // #[clap(name = crate_name!(), version = crate_version!(), author = crate_authors!())]
@@ -34,7 +52,7 @@ mod types;
 struct Options {
     /// The texture compression format to use
     #[clap(name = "FORMAT", arg_enum)]
-    format: ColorFormat,
+    format: CompressionFormat,
     /// Input file (read from standard input stream if omitted)
     #[clap(name = "INPUT", parse(from_os_str))]
     input: Option<PathBuf>,
@@ -48,9 +66,9 @@ struct Options {
     /// Interpolation filter to use when resizing
     #[clap(long, arg_enum, default_value = "lanczos3")]
     filter: ResizeFilter,
-    /// Disable generation of mipmap levels
-    #[clap(long)]
-    no_mipmaps: bool,
+    /// Number of mipmap levels to generate
+    #[clap(short, long)]
+    mipmaps: Option<Option<usize>>,
     /// Ensure image dimensions are a power of two (downscale if necessary)
     #[clap(long, arg_enum, value_name = "+|-")]
     pot: Option<Option<Sign>>,
@@ -60,21 +78,13 @@ struct Options {
     /// Flip image in the vertical axis prior to compression
     #[clap(long)]
     yflip: bool,
+    /// Maximum number of threads
+    #[clap(long)]
+    jobs: Option<usize>,
     /// Verbose mode (-v, -vv, -vvv, etc.)
     #[clap(short, long, parse(from_occurrences))]
     verbose: u8,
 }
-
-struct AstcCompressionWorkload {
-    pub context: *mut astcenc_sys::astcenc_context,
-    pub image: *mut astcenc_sys::astcenc_image,
-    pub swizzle: *const astcenc_sys::astcenc_swizzle,
-    pub data_out: *mut u8,
-    pub data_len: astcenc_sys::size_t,
-    // pub error: astcenc_sys::astcenc_error,
-}
-
-unsafe impl Send for AstcCompressionWorkload {}
 
 fn prev_power_of_two(x: usize) -> usize {
     let next = x.next_power_of_two();
@@ -85,40 +95,75 @@ fn prev_power_of_two(x: usize) -> usize {
     }
 }
 
+struct AstcCompressionWorkload {
+    pub context: *mut astcenc_sys::astcenc_context,
+    pub image: *mut astcenc_sys::astcenc_image,
+    pub swizzle: *const astcenc_sys::astcenc_swizzle,
+    pub data_out: *mut u8,
+    pub data_len: astcenc_sys::size_t,
+}
+
+unsafe impl Send for AstcCompressionWorkload {}
+
+impl Into<astcenc_swizzle> for ColorFormat {
+    fn into(self) -> astcenc_swizzle {
+        use ColorFormat::*;
+        match self {
+            L => astcenc_swizzle {
+                r: astcenc_swz_ASTCENC_SWZ_R,
+                g: astcenc_swz_ASTCENC_SWZ_R,
+                b: astcenc_swz_ASTCENC_SWZ_R,
+                a: astcenc_swz_ASTCENC_SWZ_1,
+            },
+            LA => astcenc_swizzle {
+                r: astcenc_swz_ASTCENC_SWZ_R,
+                g: astcenc_swz_ASTCENC_SWZ_R,
+                b: astcenc_swz_ASTCENC_SWZ_R,
+                a: astcenc_swz_ASTCENC_SWZ_A,
+            },
+            RGB => astcenc_swizzle {
+                r: astcenc_swz_ASTCENC_SWZ_R,
+                g: astcenc_swz_ASTCENC_SWZ_G,
+                b: astcenc_swz_ASTCENC_SWZ_B,
+                a: astcenc_swz_ASTCENC_SWZ_1,
+            },
+            RGBA => astcenc_swizzle {
+                r: astcenc_swz_ASTCENC_SWZ_R,
+                g: astcenc_swz_ASTCENC_SWZ_G,
+                b: astcenc_swz_ASTCENC_SWZ_B,
+                a: astcenc_swz_ASTCENC_SWZ_A,
+            },
+        }
+    }
+}
+
+impl CompressionFormat {
+    fn to_astc_blocksize(self) -> (u32, u32, u32) {
+        use CompressionFormat::ASTC;
+        match self {
+            ASTC(x, y) => (x as u32, y as u32, 1),
+            _ => panic!("not astc"),
+        }
+    }
+}
+
 fn main() -> Result<()> {
     let options: Options = Options::parse();
-    // println!("{:#?}", options);
 
-    // let mut input_image = {
-    //     let buffer = if let Some(input) = options.input {
-    //         std::fs::read(input)?
-    //     } else {
-    //         let mut buffer = Vec::new();
-    //         io::stdin().read_to_end(&mut buffer)?;
-    //         buffer
-    //     };
-    //     // image_util::decode(&buffer)?
-    // };
+    let thread_count = options.jobs.unwrap_or(num_cpus::get());
+    let pool = ThreadPool::builder()
+        .name_prefix("pool-")
+        .pool_size(thread_count)
+        .create()?;
 
-    // let mut width = input_image.width;
-    // let mut height = input_image.height;
+    let (image_info, mut input_image) = if let Some(input) = options.input {
+        image::decode_rgba(&mut fs::File::open(input)?)
+    } else {
+        image::decode_rgba(&mut io::stdin())
+    }?;
 
-    let (image_info, mut input_image) = {
-        let (mut stdin_read, mut file_read);
-        let reader: &mut dyn io::Read = if let Some(input) = options.input {
-            file_read = fs::File::open(input)?;
-            &mut file_read
-        } else {
-            stdin_read = io::stdin();
-            &mut stdin_read
-        };
-        spng::decode(reader, spng::Format::Png)?
-    };
-
-    println!("Loaded {:?}", image_info);
-
-    let mut width = image_info.width as usize;
-    let mut height = image_info.height as usize;
+    let mut width = image_info.width;
+    let mut height = image_info.height;
 
     if let Some(pot) = options.pot {
         match pot {
@@ -152,30 +197,54 @@ fn main() -> Result<()> {
         }
     }
 
-    // if width != input_image.width || height != input_image.height {
-    //     let filter = options.filter.into();
-    //     let mut resizer = resize::new(
-    //         input_image.width,
-    //         input_image.height,
-    //         width,
-    //         height,
-    //         resize::Pixel::RGBA8,
-    //         filter,
-    //     )?;
-    // }
+    let mut level_data = image::MipmapData::new(
+        width,
+        height,
+        1,
+        1,
+        image_info.channel_type.byte_size() * 4,
+        options.mipmaps.unwrap_or(Some(1)),
+    );
 
-    // let mut ob = vec![0, width * height * 4];
+    if width != image_info.width || height != image_info.height {
+        image::resize_rgba(
+            image_info.width,
+            image_info.height,
+            width,
+            height,
+            image_info.channel_type,
+            options.filter,
+            &input_image,
+            level_data.mut_slice(0),
+        )?;
+    } else {
+        level_data.mut_slice(0).copy_from_slice(&input_image);
+    }
 
-    // let output_buffer = input_image.buffer.as_bytes();
+    // free input image memory
+    // input_image = Vec::new();
 
-    // let output_buffer = lodepng::encode32(input_image.buffer.as_bytes(), width, height)?;
+    // optionally create mipmap chain
+    for level in 1..level_data.len() {
+        let (level_width, level_height) = level_data.dimensions(level);
+        image::resize_rgba(
+            width,
+            height,
+            level_width,
+            level_height,
+            image_info.channel_type,
+            options.filter,
+            // level_data.slice(0),
+            &input_image,
+            level_data.mut_slice(level),
+        )?;
+    }
 
-    // astcenc_sys::astcenc_image;
+    input_image = Vec::new();
+    input_image.clear();
 
     let profile = astcenc_sys::astcenc_profile_ASTCENC_PRF_LDR;
-    let block_x = 4;
-    let block_y = 4;
-    let block_z = 1;
+    let (block_x, block_y, block_z) = options.format.to_astc_blocksize();
     let mut config = MaybeUninit::<astcenc_config>::uninit();
     let astcenc_status = unsafe {
         astcenc_config_init(
@@ -193,12 +262,6 @@ fn main() -> Result<()> {
     }
     let config = unsafe { config.assume_init() };
 
-    let block_count_x = (width as u32 + block_x - 1) / block_x;
-    let block_count_y = (height as u32 + block_y - 1) / block_y;
-
-    let core_ids = core_affinity::get_core_ids().unwrap();
-    let thread_count = core_ids.len();
-
     let mut context = MaybeUninit::<*mut astcenc_context>::uninit();
     let astcenc_status = unsafe {
         astcenc_context_alloc(
@@ -212,122 +275,122 @@ fn main() -> Result<()> {
     }
     let context = unsafe { context.assume_init() };
 
-    // let d = input_image.buffer.as_bytes_mut().as_mut_ptr();
-    let d = input_image.as_mut_ptr();
-    let mut image = astcenc_image {
-        dim_x: width as u32,
-        dim_y: height as u32,
-        dim_z: 1,
-        data_type: astcenc_type_ASTCENC_TYPE_U8,
-        data: (&mut [d]).as_mut_ptr() as *mut *mut ::std::os::raw::c_void, // data: &mut [input_image.buffer.as_bytes_mut()] as *mut *mut ::std::os::raw::c_void,
-    };
+    let mut compressed = image::MipmapData::new(
+        width,
+        height,
+        block_x as usize,
+        block_y as usize,
+        16,
+        Some(level_data.len()),
+    );
 
-    // Space needed for 16 bytes of output per compressed block
-    let comp_len = (block_count_x * block_count_y * 16) as usize;
-    let mut comp_data: Vec<u8> = Vec::with_capacity(comp_len);
-    unsafe {
-        comp_data.set_len(comp_len);
-    }
+    let data_type = astcenc_type_ASTCENC_TYPE_U8;
+    let swizzle: astcenc_swizzle = image_info.color_format.into();
 
-    let swizzle = astcenc_swizzle {
-        r: astcenc_swz_ASTCENC_SWZ_R,
-        g: astcenc_swz_ASTCENC_SWZ_G,
-        b: astcenc_swz_ASTCENC_SWZ_B,
-        a: astcenc_swz_ASTCENC_SWZ_A,
-    };
+    for level in 0..level_data.len() {
+        let (width, height) = level_data.dimensions(level);
+        let mut image = astcenc_image {
+            dim_x: width as u32,
+            dim_y: height as u32,
+            dim_z: 1,
+            data_type,
+            data: (&mut [level_data.slice(level).as_ptr()]).as_mut_ptr()
+                as *mut *mut ::std::os::raw::c_void,
+        };
+        let compressed_data = compressed.mut_slice(level);
 
-    if thread_count > 1 {
-        let (tx, rx) = mpsc::channel();
-
-        let handles = (&core_ids[0..thread_count])
-            .iter()
-            .enumerate()
-            .map(|(thread_index, id)| {
-                let id = id.clone();
-                let tx = tx.clone();
-                let work = AstcCompressionWorkload {
-                    context: context,
-                    image: &mut image,
-                    swizzle: &swizzle,
-                    data_out: comp_data.as_mut_ptr(),
-                    data_len: comp_len as astcenc_sys::size_t,
-                };
-
-                thread::spawn(move || {
-                    core_affinity::set_for_current(id);
-
-                    let astcenc_status = unsafe {
-                        astcenc_compress_image(
-                            work.context,
-                            work.image,
-                            work.swizzle,
-                            work.data_out,
-                            work.data_len,
-                            thread_index as std::os::raw::c_uint,
-                        )
+        if thread_count > 1 {
+            let mut jobs = (0..thread_count)
+                .map(|thread_index| {
+                    let work = AstcCompressionWorkload {
+                        context: context,
+                        image: &mut image,
+                        swizzle: &swizzle,
+                        data_out: compressed_data.as_mut_ptr(),
+                        data_len: compressed_data.len() as astcenc_sys::size_t,
                     };
-                    // if astcenc_status != astcenc_error_ASTCENC_SUCCESS {
-                    //     println!("ASTC thread {} error {}", thread_index, astcenc_status);
-                    // }
-                    // println!("astcenc_compress_image {} signal", thread_index);
-                    tx.send(astcenc_status).unwrap();
-                    // println!("astcenc_compress_image {} done", thread_index);
-                })
-            })
-            .collect::<Vec<_>>();
 
-        let mut astcenc_thread_status = Vec::<(astcenc_error, usize)>::with_capacity(thread_count);
-        for thread_index in 0..thread_count {
-            let status = rx.recv().unwrap_or(666);
-            if status != astcenc_error_ASTCENC_SUCCESS {
-                astcenc_thread_status.push((status, thread_index));
+                    let future = async move {
+                        let astcenc_status = unsafe {
+                            astcenc_compress_image(
+                                work.context,
+                                work.image,
+                                work.swizzle,
+                                work.data_out,
+                                work.data_len,
+                                thread_index as std::os::raw::c_uint,
+                            )
+                        };
+
+                        if astcenc_status == astcenc_error_ASTCENC_SUCCESS {
+                            Ok(())
+                        } else {
+                            Err(astcenc_status)
+                        }
+                    };
+
+                    pool.spawn_with_handle(future).unwrap()
+                })
+                .collect::<Vec<_>>();
+
+            let job_status = block_on(join_all(jobs.iter_mut()));
+
+            if job_status.iter().any(|result| result.is_err()) {
+                return Err(anyhow!(format!(
+                    "astcenc_compress_image {}",
+                    job_status
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(thread_index, result)| {
+                            result
+                                .map_err(|status| {
+                                    format!("thread #{} status={}", thread_index, status)
+                                })
+                                .err()
+                        })
+                        .collect::<Vec<String>>()
+                        .join(", ")
+                )));
+            }
+        } else {
+            let thread_index: std::os::raw::c_uint = 0;
+            let astcenc_status = unsafe {
+                astcenc_compress_image(
+                    context,
+                    &mut image,
+                    &swizzle,
+                    compressed_data.as_mut_ptr(),
+                    compressed_data.len() as astcenc_sys::size_t,
+                    thread_index,
+                )
+            };
+            if astcenc_status != astcenc_error_ASTCENC_SUCCESS {
+                return Err(anyhow!(format!(
+                    "astcenc_compress_image {}",
+                    astcenc_status
+                )));
             }
         }
 
-        if astcenc_thread_status.len() > 0 {
-            return Err(anyhow!(format!(
-                "astcenc_compress_image {}",
-                astcenc_thread_status
-                    .iter()
-                    .map(|(thread_index, status)| format!(
-                        "thread #{} status={}",
-                        thread_index, status
-                    ))
-                    .collect::<Vec<String>>()
-                    .join(", ")
-            )));
-        }
-
-        for handle in handles.into_iter() {
-            handle.join().unwrap();
-        }
-    } else {
-        let thread_index: std::os::raw::c_uint = 0;
-        let astcenc_status = unsafe {
-            astcenc_compress_image(
-                context,
-                &mut image,
-                &swizzle,
-                comp_data.as_mut_ptr(),
-                comp_len as astcenc_sys::size_t,
-                thread_index,
-            )
-        };
+        let astcenc_status = unsafe { astcenc_compress_reset(context) };
         if astcenc_status != astcenc_error_ASTCENC_SUCCESS {
             return Err(anyhow!(format!(
-                "astcenc_compress_image {}",
+                "astcenc_compress_reset {}",
                 astcenc_status
             )));
         }
     }
 
+    unsafe { astcenc_context_free(context) };
+
     let desc = DataDescriptor {
-        format: ColorFormat::ASTC(4, 4),
+        format: options.format,
         width: width,
         height: height,
+        levels: compressed.len(),
         ..DataDescriptor::default()
     };
-    let output_buffer = write_ktx(&desc, &[comp_data.as_slice()])?;
+    let output_buffer = write_ktx(&desc, &compressed.create_slices())?;
 
     if let Some(output) = options.output {
         std::fs::write(output, output_buffer)?;

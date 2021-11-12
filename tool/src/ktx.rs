@@ -1,5 +1,5 @@
 use crate::gl_format::GLPixelFormat;
-use crate::types::ColorFormat;
+use crate::types::CompressionFormat;
 
 use std::error;
 use std::fmt;
@@ -58,7 +58,7 @@ pub type Result<T> = result::Result<T, KtxError>;
 
 pub struct DataDescriptor {
     /// The format of the image data.
-    pub format: ColorFormat,
+    pub format: CompressionFormat,
     /// The width of the texture image for level 0, in pixels.
     pub width: usize,
     /// The height of the texture image for level 0, in pixels.
@@ -86,7 +86,7 @@ pub struct DataDescriptor {
 impl Default for DataDescriptor {
     fn default() -> Self {
         Self {
-            format: ColorFormat::ASTC(4, 4),
+            format: CompressionFormat::ASTC(4, 4),
             width: 0,
             height: 0,
             depth: 0,
@@ -100,7 +100,7 @@ impl Default for DataDescriptor {
 
 /*
 pub struct Encoder {
-    format: ColorFormat,
+    format: CompressionFormat,
     width: usize,
     height: usize,
     depth: usize,
@@ -111,7 +111,7 @@ pub struct Encoder {
 }
 
 impl Encoder {
-    pub fn new(format: ColorFormat) -> Self {
+    pub fn new(format: CompressionFormat) -> Self {
         Self {
             format,
             width: 0,
@@ -210,7 +210,7 @@ impl KtxWriter {
     }
 
     pub fn write_u32(&mut self, val: u32) -> &mut Self {
-        let buf: [u8; 4] = unsafe { transmute(val.to_be()) };
+        let buf: [u8; 4] = unsafe { transmute(val) };
         self.buffer.write(&buf).ok();
         self
     }
@@ -293,7 +293,7 @@ pub fn write_ktx(desc: &DataDescriptor, data: &[&[u8]]) -> Result<Vec<u8>> {
         .write_u32(desc.height as u32) // pixelHeight
         .write_u32(desc.depth as u32) // pixelDepth
         .write_u32(desc.layers as u32) // numberOfArrayElements
-        .write_u32(desc.faces as u32) // numberOfFaces
+        .write_u32(desc.faces as u32) // num    berOfFaces
         .write_u32(desc.levels as u32) // numberOfMipmapLevels
         .write_u32(key_value_data_len as u32); // bytesOfKeyValueData
 
