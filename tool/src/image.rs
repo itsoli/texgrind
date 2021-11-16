@@ -9,7 +9,9 @@ use std::io;
 use std::result;
 use std::slice;
 
-use crate::types::{ChannelType, ColorFormat, ColorSpace, InputImageInfo, ResizeFilter};
+use crate::types::{
+    BlockSize, ChannelType, ColorFormat, ColorSpace, Dimensions, InputImageInfo, ResizeFilter,
+};
 
 #[derive(Debug)]
 pub enum ImageError {
@@ -94,11 +96,12 @@ where
         _ => ColorFormat::RGBA,
     };
 
-    let color_space = if reader.raw_context().get_srgb().is_ok() {
-        ColorSpace::SRGB
-    } else {
-        ColorSpace::Linear
-    };
+    // let color_space = if reader.raw_context().get_srgb().is_ok() {
+    //     ColorSpace::SRGB
+    // } else {
+    //     ColorSpace::Linear
+    // };
+    let color_space = ColorSpace::SRGB;
 
     let mut data = Vec::<u8>::with_capacity(reader.output_buffer_size());
     unsafe { data.set_len(reader.output_buffer_size()) };
@@ -369,7 +372,11 @@ pub fn extend<PixelType: rgb::Pod>(
 }
 */
 
-fn calc_num_mipmap_levels(width: usize, height: usize, depth: usize) -> usize {
+// fn calc_num_mipmap_levels(width: usize, height: usize, depth: usize) -> usize {
+//     1 + (cmp::max(width, cmp::max(height, depth)) as f32).log2() as usize
+// }
+fn calc_num_mipmap_levels(dimensions: Dimensions) -> usize {
+    let (width, height, depth) = dimensions.to_tuple(1);
     1 + (cmp::max(width, cmp::max(height, depth)) as f32).log2() as usize
 }
 
@@ -408,6 +415,10 @@ fn mipmap_levels(width: usize, height: usize, depth: usize) -> MipmapLevel {
 }
 */
 
+fn into_usize((x, y, z): (u8, u8, u8)) -> (usize, usize, usize) {
+    (x as usize, y as usize, z as usize)
+}
+
 struct MipmapLevelInfo {
     width: usize,
     height: usize,
@@ -425,18 +436,21 @@ pub struct MipmapData {
 
 impl MipmapData {
     pub fn new(
-        width: usize,
-        height: usize,
-        block_x: usize,
-        block_y: usize,
-        block_size: usize,
+        dimensions: Dimensions,
+        block_pixel_size: BlockSize,
+        block_byte_size: usize,
         num_levels: Option<usize>,
     ) -> Self {
-        if block_x == 0 || block_y == 0 || block_size == 0 {
+        let (width, height, depth) = dimensions.to_tuple(0);
+        let (block_x, block_y, block_z) = into_usize(block_pixel_size.to_tuple(0));
+        if depth > 0 || block_z > 0 || height == 0 || block_y == 0 {
+            panic!("only 2d images supported")
+        }
+        if block_x == 0 || block_byte_size == 0 {
             panic!("invalid parameters");
         }
 
-        let max_levels = calc_num_mipmap_levels(width, height, 1);
+        let max_levels = calc_num_mipmap_levels(dimensions);
         let num_levels =
             num_levels.map_or(max_levels, |num_levels| cmp::min(num_levels, max_levels));
 
@@ -450,7 +464,7 @@ impl MipmapData {
             let height = cmp::max(1, h);
             let block_count_x = (width + block_x - 1) / block_x;
             let block_count_y = (height + block_y - 1) / block_y;
-            let len = block_count_x * block_count_y * block_size;
+            let len = block_count_x * block_count_y * block_byte_size;
 
             total_len += len;
             levels.push(MipmapLevelInfo {
@@ -470,13 +484,21 @@ impl MipmapData {
         // use std::iter;
         // buffer.extend(iter::repeat(0xaa).take(total_len));
 
-        MipmapData {
-            // block_x,
-            // block_y,
-            // block_size,
-            buffer,
-            levels,
-        }
+        MipmapData { buffer, levels }
+    }
+
+    pub fn uncompressed(
+        width: usize,
+        height: usize,
+        pixel_byte_size: usize,
+        num_levels: Option<usize>,
+    ) -> Self {
+        Self::new(
+            Dimensions::D2(width, height),
+            BlockSize::D2(1, 1),
+            pixel_byte_size,
+            num_levels,
+        )
     }
 
     // pub fn block_x(&self) -> usize {
@@ -495,9 +517,13 @@ impl MipmapData {
         self.levels.len()
     }
 
-    pub fn dimensions(&self, level: usize) -> (usize, usize) {
+    // pub fn dimensions(&self, level: usize) -> (usize, usize) {
+    //     let x = &self.levels[level];
+    //     (x.width, x.height)
+    // }
+    pub fn dimensions(&self, level: usize) -> Dimensions {
         let x = &self.levels[level];
-        (x.width, x.height)
+        Dimensions::D2(x.width, x.height)
     }
 
     fn slice_at_level(&self, level: usize) -> (usize, usize) {

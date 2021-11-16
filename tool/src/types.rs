@@ -102,7 +102,6 @@ impl ArgEnum for CompressionFormat {
     /// All possible argument choices, in display order.
     // static VARIANTS: &'static [&'static str] = &[ASTC_4x4_STR, ASTC_6x6_STR];
 
-
     /// All possible argument values, in display order.
     fn value_variants<'a>() -> &'a [Self] {
         use CompressionFormat::*;
@@ -218,10 +217,56 @@ pub struct InputImageInfo {
 // ---
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum BlockSize {
-    D1(u8),
-    D2(u8, u8),
-    D3(u8, u8, u8),
+pub enum Dimensions<T = usize>
+where
+    T: Copy,
+{
+    D1(T),
+    D2(T, T),
+    D3(T, T, T),
+}
+
+impl<T: Copy> Dimensions<T>
+where
+    T: Copy,
+{
+    pub fn to_tuple(&self, undefined: T) -> (T, T, T) {
+        match *self {
+            Self::D1(w) => (w, undefined, undefined),
+            Self::D2(w, h) => (w, h, undefined),
+            Self::D3(w, h, d) => (w, h, d),
+        }
+    }
+}
+// impl<T> Dimensions<T> {
+//     pub fn to_tuple<U>(&self, undefined: U) -> (U, U, U) {
+//         match *self {
+//             Self::D1(w) => (w as U, undefined, undefined),
+//             Self::D2(w, h) => (w, h, undefined),
+//             Self::D3(w, h, d) => (w, h, d),
+//         }
+//     }
+// }
+
+pub type BlockSize = Dimensions<u8>;
+// #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+// pub enum BlockSize {
+//     D1(u8),
+//     D2(u8, u8),
+//     D3(u8, u8, u8),
+// }
+
+// impl Into<(usize, usize, usize)> for BlockSize {
+
+// }
+
+impl CompressionFormat {
+    pub(crate) fn block_info(self) -> (BlockSize, usize) {
+        use CompressionFormat::*;
+        match self {
+            ASTC(x, y) => (BlockSize::D2(x, y), 16),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -283,11 +328,7 @@ impl FromStr for Sign {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         Self::value_variants()
             .iter()
-            .find(|v| {
-                v.to_arg_value()
-                    .unwrap()
-                    .get_name() == s
-            })
+            .find(|v| v.to_arg_value().unwrap().get_name() == s)
             .cloned()
             .ok_or_else(|| Error::InvalidEnumStringValue)
     }

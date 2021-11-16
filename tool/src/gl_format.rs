@@ -47,8 +47,8 @@ pub const GL_COMPRESSED_RGBA_ASTC_6x6: GLenum = 0x93b4;
 // #[allow(non_upper_case_globals)]
 // pub const GL_COMPRESSED_RGBA_ASTC_12x12: GLenum = 0x93bd;
 
-// #[allow(non_upper_case_globals)]
-// pub const GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4: GLenum = 0x93d0;
+#[allow(non_upper_case_globals)]
+pub const GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4: GLenum = 0x93d0;
 // #[allow(non_upper_case_globals)]
 // pub const GL_COMPRESSED_SRGB8_ALPHA8_ASTC_5x4: GLenum = 0x93d1;
 // #[allow(non_upper_case_globals)]
@@ -102,7 +102,8 @@ pub const GL_COMPRESSED_RGBA_ASTC_6x6: GLenum = 0x93b4;
 fn to_gl_internal_format(format: CompressionFormat) -> GLenum {
     use CompressionFormat::*;
     match format {
-        ASTC(4, 4) => GL_COMPRESSED_RGBA_ASTC_4x4,
+        ASTC(4, 4) => GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4,
+        // ASTC(4, 4) => GL_COMPRESSED_RGBA_ASTC_4x4,
         ASTC(6, 6) => GL_COMPRESSED_RGBA_ASTC_6x6,
         // ASTC_4x4 => GL_COMPRESSED_RGBA_ASTC_4x4,
         // ASTC_5x4 => GL_COMPRESSED_RGBA_ASTC_5x4,
