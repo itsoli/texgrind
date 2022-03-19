@@ -1,4 +1,4 @@
-use clap::{ArgEnum, ArgValue};
+use clap::{ArgEnum, PossibleValue};
 use resize;
 use std::error;
 use std::fmt;
@@ -110,7 +110,7 @@ impl ArgEnum for CompressionFormat {
     }
 
     // /// Parse an argument into `Self`.
-    // fn from_str(input: &str, case_insensitive: bool) -> Result<Self, String> {
+    // fn from_str(input: &str, ignore_case: bool) -> Result<Self, String> {
     //     use CompressionFormat::*;
     //     if arg_equal(ASTC_4x4_STR, input, case_insensitive) {
     //         Ok(ASTC(4, 4))
@@ -136,11 +136,11 @@ impl ArgEnum for CompressionFormat {
     /// The canonical argument value.
     ///
     /// The value is `None` for skipped variants.
-    fn to_arg_value<'a>(&self) -> Option<ArgValue<'a>> {
+    fn to_possible_value<'a>(&self) -> Option<PossibleValue<'a>> {
         use CompressionFormat::*;
         match self {
-            ASTC(4, 4) => Some(ArgValue::new("astc_4x4")),
-            ASTC(6, 6) => Some(ArgValue::new("astc_6x6")),
+            ASTC(4, 4) => Some(PossibleValue::new("astc_4x4")),
+            ASTC(6, 6) => Some(PossibleValue::new("astc_6x6")),
             _ => None,
         }
     }
@@ -314,10 +314,10 @@ impl ArgEnum for Sign {
     /// The canonical argument value.
     ///
     /// The value is `None` for skipped variants.
-    fn to_arg_value<'a>(&self) -> Option<ArgValue<'a>> {
+    fn to_possible_value<'a>(&self) -> Option<PossibleValue<'a>> {
         match self {
-            Sign::Negative => Some(ArgValue::new("-")),
-            Sign::Positive => Some(ArgValue::new("+")),
+            Sign::Negative => Some(PossibleValue::new("-")),
+            Sign::Positive => Some(PossibleValue::new("+")),
         }
     }
 }
@@ -328,7 +328,7 @@ impl FromStr for Sign {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         Self::value_variants()
             .iter()
-            .find(|v| v.to_arg_value().unwrap().get_name() == s)
+            .find(|v| v.to_possible_value().unwrap().get_name() == s)
             .cloned()
             .ok_or_else(|| Error::InvalidEnumStringValue)
     }

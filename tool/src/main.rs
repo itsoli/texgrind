@@ -1,4 +1,4 @@
-use clap::{self, crate_name, crate_version, Parser};
+use clap::{self, Parser};
 use futures::executor::block_on;
 use num_cpus;
 use std::error;
@@ -22,7 +22,7 @@ use types::{CompressionFormat, Dimensions, ResizeFilter, Sign};
 type Result<T> = result::Result<T, Box<dyn error::Error>>;
 
 #[derive(Parser, Debug)]
-#[clap(name = crate_name!(), version = crate_version!())]
+#[clap(version, about, long_about = None)]
 struct Options {
     /// The texture compression format to use
     #[clap(name = "FORMAT", arg_enum)]
