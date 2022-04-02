@@ -6,11 +6,12 @@ edition = "2021"
 
 [dependencies]
 astcenc-sys = { path = "../astcenc-sys" }
-async-trait = "^0.1.52"
-clap = { version = "^3.1.6", features = ["derive"] }
+async-trait = "^0.1.53"
+clap = { version = "^3.1.8", features = ["derive"] }
 futures = { version = "^0.3.21", features = ["std", "async-await", "executor", "thread-pool"] }
 num_cpus = "^1.13.1"
 palette = "^0.6.0"
 resize = "^0.7.2"
 rgb = "^0.8.32"
 spng = { version = "0.2.0-alpha.2", features = ["zlib-ng"] }
+# srgb = "^0.3.0"

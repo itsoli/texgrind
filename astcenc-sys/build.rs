@@ -7,6 +7,7 @@ use std::path::PathBuf;
 fn main() {
     let dst = cmake::Config::new("vendor")
         .build_target("astcenc-avx2-static")
+        .define("CLI", "OFF")
         .define("ISA_AVX2", "ON")
         .build();
     let mut lib_dir = dst.clone();

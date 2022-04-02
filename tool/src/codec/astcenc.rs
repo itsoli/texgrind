@@ -1,12 +1,11 @@
 use astcenc_sys::{
-    astcenc_compress_image, astcenc_compress_reset, astcenc_config, astcenc_config_init,
-    astcenc_context, astcenc_context_alloc, astcenc_context_free, astcenc_error,
-    astcenc_error_ASTCENC_SUCCESS, astcenc_image, astcenc_swizzle, astcenc_swz_ASTCENC_SWZ_1,
-    astcenc_swz_ASTCENC_SWZ_A, astcenc_swz_ASTCENC_SWZ_B, astcenc_swz_ASTCENC_SWZ_G,
-    astcenc_swz_ASTCENC_SWZ_R, astcenc_type, astcenc_type_ASTCENC_TYPE_U8,
+    self as sys, astcenc_compress_image, astcenc_compress_reset, astcenc_config_init,
+    astcenc_context, astcenc_context_alloc, astcenc_context_free,
 };
 use async_trait::async_trait;
 use futures::future::join_all;
+use std::error;
+use std::fmt;
 use std::mem::MaybeUninit;
 use std::result;
 
@@ -14,103 +13,279 @@ use crate::codec::{CodecError, Encoder};
 use crate::thread_pool::ThreadPool;
 use crate::types::{BlockSize, ChannelType, ColorFormat, ColorSpace, Dimensions};
 
-// impl From<(&str, astcenc_error)> for CodecError {
-//     fn from((op, status): (&str, astcenc_error)) -> CodecError {
-//         CodecError::Specific(format!("{} {}", op, status))
-//     }
-// }
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+#[repr(u32)]
+enum Error {
+    // Success = sys::astcenc_error_ASTCENC_SUCCESS,
+    OutOfMemory = sys::astcenc_error_ASTCENC_ERR_OUT_OF_MEM,
+    BadCpuFloat = sys::astcenc_error_ASTCENC_ERR_BAD_CPU_FLOAT,
+    BadCpuIsa = sys::astcenc_error_ASTCENC_ERR_BAD_CPU_ISA,
+    BadParam = sys::astcenc_error_ASTCENC_ERR_BAD_PARAM,
+    BadBlockSize = sys::astcenc_error_ASTCENC_ERR_BAD_BLOCK_SIZE,
+    BadProfile = sys::astcenc_error_ASTCENC_ERR_BAD_PROFILE,
+    BadQuality = sys::astcenc_error_ASTCENC_ERR_BAD_QUALITY,
+    BadSwizzle = sys::astcenc_error_ASTCENC_ERR_BAD_SWIZZLE,
+    BadFlags = sys::astcenc_error_ASTCENC_ERR_BAD_FLAGS,
+    BadContext = sys::astcenc_error_ASTCENC_ERR_BAD_CONTEXT,
+    NotImplemented = sys::astcenc_error_ASTCENC_ERR_NOT_IMPLEMENTED,
+    Unknown = u32::MAX,
+}
 
-fn check_status(status: astcenc_error, op: &str) -> Result<(), CodecError> {
-    match status {
-        astcenc_error_ASTCENC_SUCCESS => Ok(()),
-        _ => Err(CodecError::Specific(format!("{} {}", op, status))),
+impl error::Error for Error {}
+
+impl Error {
+    fn from_sys(e: sys::astcenc_error) -> Self {
+        use self::Error::*;
+        match e {
+            sys::astcenc_error_ASTCENC_ERR_OUT_OF_MEM => OutOfMemory,
+            sys::astcenc_error_ASTCENC_ERR_BAD_CPU_FLOAT => BadCpuFloat,
+            sys::astcenc_error_ASTCENC_ERR_BAD_CPU_ISA => BadCpuIsa,
+            sys::astcenc_error_ASTCENC_ERR_BAD_PARAM => BadParam,
+            sys::astcenc_error_ASTCENC_ERR_BAD_BLOCK_SIZE => BadBlockSize,
+            sys::astcenc_error_ASTCENC_ERR_BAD_PROFILE => BadProfile,
+            sys::astcenc_error_ASTCENC_ERR_BAD_QUALITY => BadQuality,
+            sys::astcenc_error_ASTCENC_ERR_BAD_SWIZZLE => BadSwizzle,
+            sys::astcenc_error_ASTCENC_ERR_BAD_FLAGS => BadFlags,
+            sys::astcenc_error_ASTCENC_ERR_BAD_CONTEXT => BadContext,
+            sys::astcenc_error_ASTCENC_ERR_NOT_IMPLEMENTED => NotImplemented,
+            _ => Unknown,
+        }
     }
 }
 
-// TODO: make macro
+impl fmt::Display for Error {
+    fn fmt(&self, fmt: &mut fmt::Formatter) -> result::Result<(), fmt::Error> {
+        use self::Error::*;
+        write!(
+            fmt,
+            "{}",
+            match self {
+                OutOfMemory => "out of memory",
+                BadCpuFloat => "bad cpu float",
+                BadCpuIsa => "bad cpu isa",
+                BadParam => "bad parameter",
+                BadBlockSize => "bad block size",
+                BadProfile => "bad profile",
+                BadQuality => "bad quality",
+                BadSwizzle => "bad swizzle",
+                BadFlags => "bad flags",
+                BadContext => "bad context",
+                NotImplemented => "not implemented",
+                Unknown => "unknown",
+            }
+        )
+    }
+}
 
-#[derive(Clone, Copy, Debug)]
-struct AstcEncoderContext(pub *mut astcenc_context);
+macro_rules! check_status_result {
+    ($fn:expr, $err:expr) => {
+        match $err {
+            sys::astcenc_error_ASTCENC_SUCCESS => Ok(()),
+            _ => Err(CodecError::Specific(format!(
+                "{} {}",
+                stringify!($fn),
+                Error::from_sys($err)
+            ))),
+        }
+    };
+}
 
-unsafe impl Send for AstcEncoderContext {}
-
-#[derive(Clone, Copy, Debug)]
-struct AstcEncoderImage(pub astcenc_image);
-
-impl AstcEncoderImage {
-    pub fn new(dim: Dimensions, data_type: astcenc_type, data: &[u8]) -> Self {
-        let (dim_x, dim_y, dim_z) = dim.to_tuple(1);
-        Self(astcenc_image {
-            dim_x: dim_x as u32,
-            dim_y: dim_y as u32,
-            dim_z: dim_z as u32,
-            data_type: data_type,
-            data: (&mut [data.as_ptr()]).as_mut_ptr() as *mut *mut ::std::os::raw::c_void,
+macro_rules! execute {
+    ($fn:expr, $arg1:expr) => {
+        check_status_result!($fn, unsafe { $fn($arg1) })
+    };
+    ($fn:expr, $arg1:expr, $arg2:expr) => {
+        check_status_result!($fn, unsafe { $fn($arg1, $arg2) })
+    };
+    ($fn:expr, $arg1:expr, $arg2:expr, $arg3:expr) => {
+        check_status_result!($fn, unsafe { $fn($arg1, $arg2, $arg3) })
+    };
+    ($fn:expr, $arg1:expr, $arg2:expr, $arg3:expr, $arg4:expr) => {
+        check_status_result!($fn, unsafe { $fn($arg1, $arg2, $arg3, $arg4) })
+    };
+    ($fn:expr, $arg1:expr, $arg2:expr, $arg3:expr, $arg4:expr, $arg5:expr) => {
+        check_status_result!($fn, unsafe { $fn($arg1, $arg2, $arg3, $arg4, $arg5) })
+    };
+    ($fn:expr, $arg1:expr, $arg2:expr, $arg3:expr, $arg4:expr, $arg5:expr, $arg6:expr) => {
+        check_status_result!($fn, unsafe {
+            $fn($arg1, $arg2, $arg3, $arg4, $arg5, $arg6)
         })
+    };
+    ($fn:expr, $arg1:expr, $arg2:expr, $arg3:expr, $arg4:expr, $arg5:expr, $arg6:expr, $arg7:expr) => {
+        check_status_result!($fn, unsafe {
+            $fn($arg1, $arg2, $arg3, $arg4, $arg5, $arg6, $arg7)
+        })
+    };
+}
+
+fn channel_type_into_sys(channel_type: ChannelType) -> Option<sys::astcenc_type> {
+    use ChannelType::*;
+    match channel_type {
+        U8 => Some(sys::astcenc_type_ASTCENC_TYPE_U8),
+        U16 => None,
+        F32 => Some(sys::astcenc_type_ASTCENC_TYPE_F32),
     }
 }
 
-unsafe impl Send for AstcEncoderImage {}
-
-#[derive(Debug)]
-struct AstcCompressionWorkload {
-    pub context: AstcEncoderContext,
-    pub image: AstcEncoderImage,
-    pub swizzle: *const astcenc_swizzle,
-    pub data_out: *mut u8,
-    pub data_len: astcenc_sys::size_t,
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+#[repr(u32)]
+enum SwizzleSelector {
+    Red = sys::astcenc_swz_ASTCENC_SWZ_R,
+    Green = sys::astcenc_swz_ASTCENC_SWZ_G,
+    Blue = sys::astcenc_swz_ASTCENC_SWZ_B,
+    Alpha = sys::astcenc_swz_ASTCENC_SWZ_A,
+    // Zero = sys::astcenc_swz_ASTCENC_SWZ_0,
+    One = sys::astcenc_swz_ASTCENC_SWZ_1,
+    // Z = sys::astcenc_swz_ASTCENC_SWZ_Z,
 }
 
-unsafe impl Send for AstcCompressionWorkload {}
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+struct Swizzle {
+    pub r: SwizzleSelector,
+    pub g: SwizzleSelector,
+    pub b: SwizzleSelector,
+    pub a: SwizzleSelector,
+}
 
-impl Into<astcenc_swizzle> for ColorFormat {
-    fn into(self) -> astcenc_swizzle {
+impl Swizzle {
+    fn into_sys(self) -> sys::astcenc_swizzle {
+        sys::astcenc_swizzle {
+            r: self.r as sys::astcenc_swz,
+            g: self.g as sys::astcenc_swz,
+            b: self.b as sys::astcenc_swz,
+            a: self.a as sys::astcenc_swz,
+        }
+    }
+}
+
+impl From<ColorFormat> for Swizzle {
+    fn from(format: ColorFormat) -> Self {
         use ColorFormat::*;
-        match self {
-            L => astcenc_swizzle {
-                r: astcenc_swz_ASTCENC_SWZ_R,
-                g: astcenc_swz_ASTCENC_SWZ_R,
-                b: astcenc_swz_ASTCENC_SWZ_R,
-                a: astcenc_swz_ASTCENC_SWZ_1,
+        use SwizzleSelector::*;
+        match format {
+            L => Swizzle {
+                r: Red,
+                g: Red,
+                b: Red,
+                a: One,
             },
-            LA => astcenc_swizzle {
-                r: astcenc_swz_ASTCENC_SWZ_R,
-                g: astcenc_swz_ASTCENC_SWZ_R,
-                b: astcenc_swz_ASTCENC_SWZ_R,
-                a: astcenc_swz_ASTCENC_SWZ_A,
+            LA => Swizzle {
+                r: Red,
+                g: Red,
+                b: Red,
+                a: Alpha,
             },
-            RGB => astcenc_swizzle {
-                r: astcenc_swz_ASTCENC_SWZ_R,
-                g: astcenc_swz_ASTCENC_SWZ_G,
-                b: astcenc_swz_ASTCENC_SWZ_B,
-                a: astcenc_swz_ASTCENC_SWZ_1,
+            RGB => Swizzle {
+                r: Red,
+                g: Green,
+                b: Blue,
+                a: One,
             },
-            RGBA => astcenc_swizzle {
-                r: astcenc_swz_ASTCENC_SWZ_R,
-                g: astcenc_swz_ASTCENC_SWZ_G,
-                b: astcenc_swz_ASTCENC_SWZ_B,
-                a: astcenc_swz_ASTCENC_SWZ_A,
+            RGBA => Swizzle {
+                r: Red,
+                g: Green,
+                b: Blue,
+                a: Alpha,
             },
         }
     }
 }
 
-// impl CompressionFormat {
-//     pub(crate) fn to_astc_blocksize(self) -> (u32, u32, u32) {
-//         use CompressionFormat::ASTC;
-//         match self {
-//             ASTC(x, y) => (x as u32, y as u32, 1),
-//             _ => panic!("not astc"),
-//         }
-//     }
-// }
+#[derive(Clone, Copy, Debug)]
+struct Context(pub *mut astcenc_context);
+
+impl Context {
+    fn new(
+        block: BlockSize,
+        color_space: ColorSpace,
+        quality: f32,
+        thread_count: usize,
+    ) -> result::Result<Self, CodecError> {
+        let profile = if color_space == ColorSpace::SRGB {
+            sys::astcenc_profile_ASTCENC_PRF_LDR_SRGB
+        } else {
+            sys::astcenc_profile_ASTCENC_PRF_LDR
+        };
+        let (block_x, block_y, block_z) = block.to_tuple(1);
+        let mut config = MaybeUninit::<sys::astcenc_config>::uninit();
+        execute!(
+            astcenc_config_init,
+            profile,
+            block_x as u32,
+            block_y as u32,
+            block_z as u32,
+            f32::max(0.0, f32::min(100.0, quality)),
+            0,
+            config.assume_init_mut()
+        )?;
+        let config = unsafe { config.assume_init() };
+
+        let mut context = MaybeUninit::<*mut sys::astcenc_context>::uninit();
+        execute!(
+            astcenc_context_alloc,
+            &config,
+            thread_count as std::os::raw::c_uint,
+            context.assume_init_mut() as *mut *mut sys::astcenc_context
+        )?;
+        let context = unsafe { context.assume_init() };
+
+        Ok(Self(context))
+    }
+
+    fn compress_image(
+        &mut self,
+        image: Image,
+        swizzle: Swizzle,
+        dst: &mut [u8],
+        thread_index: usize,
+    ) -> result::Result<(), CodecError> {
+        execute!(
+            astcenc_compress_image,
+            self.0,
+            image.as_sys(),
+            &swizzle.into_sys(),
+            dst.as_mut_ptr(),
+            dst.len() as astcenc_sys::size_t,
+            thread_index as std::os::raw::c_uint
+        )?;
+        Ok(())
+    }
+
+    fn reset(&mut self) -> result::Result<(), CodecError> {
+        execute!(astcenc_compress_reset, self.0)
+    }
+}
+
+unsafe impl Send for Context {}
+
+#[derive(Clone, Copy, Debug)]
+struct Image(sys::astcenc_image);
+
+impl Image {
+    pub fn new(dim: Dimensions, data_type: sys::astcenc_type, data: &[&[u8]]) -> Self {
+        let (dim_x, dim_y, dim_z) = dim.to_tuple(1);
+        Self(sys::astcenc_image {
+            dim_x: dim_x as u32,
+            dim_y: dim_y as u32,
+            dim_z: dim_z as u32,
+            data_type: data_type,
+            data: data.as_ptr() as *mut _,
+        })
+    }
+
+    fn as_sys(&self) -> *mut sys::astcenc_image {
+        &self.0 as *const _ as *mut _
+    }
+}
+
+unsafe impl Send for Image {}
+unsafe impl Sync for Image {}
 
 pub(crate) struct AstcEncoder {
     pool: ThreadPool,
-    config: astcenc_config,
-    context: AstcEncoderContext,
-    data_type: astcenc_type,
-    swizzle: astcenc_swizzle,
+    context: Context,
+    data_type: sys::astcenc_type,
+    swizzle: Swizzle,
 }
 
 impl AstcEncoder {
@@ -122,51 +297,33 @@ impl AstcEncoder {
         color_space: ColorSpace,
         quality: f32,
     ) -> Result<Self, CodecError> {
-        let profile = if color_space == ColorSpace::SRGB {
-            astcenc_sys::astcenc_profile_ASTCENC_PRF_LDR_SRGB
-        } else {
-            astcenc_sys::astcenc_profile_ASTCENC_PRF_LDR
-        };
-        let (block_x, block_y, block_z) = block.to_tuple(1);
-        let mut config = MaybeUninit::<astcenc_config>::uninit();
-        check_status(
-            unsafe {
-                astcenc_config_init(
-                    profile,
-                    block_x as u32,
-                    block_y as u32,
-                    block_z as u32,
-                    f32::max(0.0, f32::min(100.0, quality)),
-                    0,
-                    config.assume_init_mut(),
-                )
-            },
-            "astcenc_config_init",
-        )?;
-        let config = unsafe { config.assume_init() };
-
-        let mut context = MaybeUninit::<*mut astcenc_context>::uninit();
-        check_status(
-            unsafe {
-                astcenc_context_alloc(
-                    &config,
-                    pool.num_threads() as std::os::raw::c_uint,
-                    context.assume_init_mut() as *mut *mut astcenc_context,
-                )
-            },
-            "astcenc_context_alloc",
-        )?;
-        let context = unsafe { context.assume_init() };
+        let context = Context::new(block, color_space, quality, pool.num_threads())?;
+        let data_type = channel_type_into_sys(channel_type).ok_or(CodecError::Specific(
+            format!("ASTC unsupported channel type {:?}", channel_type),
+        ))?;
 
         Ok(Self {
             pool,
-            config,
-            context: AstcEncoderContext(context),
-            data_type: astcenc_type_ASTCENC_TYPE_U8,
-            swizzle: color_format.into(),
+            context,
+            data_type,
+            swizzle: Swizzle::from(color_format),
         })
     }
 }
+
+struct Workload {
+    pub data: *mut u8,
+    pub len: usize,
+}
+
+impl Workload {
+    fn as_mut_slice(&self) -> &mut [u8] {
+        unsafe { std::slice::from_raw_parts_mut(self.data, self.len) }
+    }
+}
+
+unsafe impl Send for Workload {}
+unsafe impl Sync for Workload {}
 
 #[async_trait]
 impl Encoder for AstcEncoder {
@@ -176,36 +333,23 @@ impl Encoder for AstcEncoder {
         src: &[u8],
         dst: &mut [u8],
     ) -> result::Result<(), CodecError> {
-        let mut image = AstcEncoderImage::new(dim, self.data_type, src);
+        let slices = &[src];
+        let image = Image::new(dim, self.data_type, slices);
 
         let thread_count = self.pool.num_threads();
         if thread_count > 1 {
             let mut jobs = (0..thread_count)
                 .map(|thread_index| {
-                    let mut work = AstcCompressionWorkload {
-                        context: self.context,
-                        image,
-                        swizzle: &self.swizzle,
-                        data_out: dst.as_mut_ptr(),
-                        data_len: dst.len() as astcenc_sys::size_t,
+                    let mut context = self.context;
+                    let swizzle = self.swizzle;
+                    let image = image;
+                    let work = Workload {
+                        data: dst.as_mut_ptr(),
+                        len: dst.len(),
                     };
 
                     let future = async move {
-                        let astcenc_status = unsafe {
-                            astcenc_compress_image(
-                                work.context.0,
-                                &mut work.image.0,
-                                work.swizzle,
-                                work.data_out,
-                                work.data_len,
-                                thread_index as std::os::raw::c_uint,
-                            )
-                        };
-
-                        match astcenc_status {
-                            astcenc_error_ASTCENC_SUCCESS => Ok(()),
-                            _ => Err(astcenc_status),
-                        }
+                        context.compress_image(image, swizzle, work.as_mut_slice(), thread_index)
                     };
 
                     self.pool.spawn(future)
@@ -213,30 +357,13 @@ impl Encoder for AstcEncoder {
                 .collect::<Vec<_>>();
 
             for result in join_all(jobs.iter_mut()).await {
-                if let Err(status) = result {
-                    check_status(status, "astcenc_compress_image")?;
-                }
+                result?;
             }
         } else {
-            check_status(
-                unsafe {
-                    astcenc_compress_image(
-                        self.context.0,
-                        &mut image.0,
-                        &self.swizzle,
-                        dst.as_mut_ptr(),
-                        dst.len() as astcenc_sys::size_t,
-                        0,
-                    )
-                },
-                "astcenc_compress_image",
-            )?;
+            self.context.compress_image(image, self.swizzle, dst, 0)?;
         }
 
-        check_status(
-            unsafe { astcenc_compress_reset(self.context.0) },
-            "astcenc_compress_reset",
-        );
+        self.context.reset()?;
 
         Ok(())
     }

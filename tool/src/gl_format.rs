@@ -20,35 +20,35 @@ pub const GL_RGBA: GLenum = 0x1908;
 
 #[allow(non_upper_case_globals)]
 pub const GL_COMPRESSED_RGBA_ASTC_4x4: GLenum = 0x93b0;
-// #[allow(non_upper_case_globals)]
-// pub const GL_COMPRESSED_RGBA_ASTC_5x4: GLenum = 0x93b1;
-// #[allow(non_upper_case_globals)]
-// pub const GL_COMPRESSED_RGBA_ASTC_5x5: GLenum = 0x93b2;
-// #[allow(non_upper_case_globals)]
-// pub const GL_COMPRESSED_RGBA_ASTC_6x5: GLenum = 0x93b3;
+#[allow(non_upper_case_globals)]
+pub const GL_COMPRESSED_RGBA_ASTC_5x4: GLenum = 0x93b1;
+#[allow(non_upper_case_globals)]
+pub const GL_COMPRESSED_RGBA_ASTC_5x5: GLenum = 0x93b2;
+#[allow(non_upper_case_globals)]
+pub const GL_COMPRESSED_RGBA_ASTC_6x5: GLenum = 0x93b3;
 #[allow(non_upper_case_globals)]
 pub const GL_COMPRESSED_RGBA_ASTC_6x6: GLenum = 0x93b4;
-// #[allow(non_upper_case_globals)]
-// pub const GL_COMPRESSED_RGBA_ASTC_8x5: GLenum = 0x93b5;
-// #[allow(non_upper_case_globals)]
-// pub const GL_COMPRESSED_RGBA_ASTC_8x6: GLenum = 0x93b6;
-// #[allow(non_upper_case_globals)]
-// pub const GL_COMPRESSED_RGBA_ASTC_8x8: GLenum = 0x93b7;
-// #[allow(non_upper_case_globals)]
-// pub const GL_COMPRESSED_RGBA_ASTC_10x5: GLenum = 0x93b8;
-// #[allow(non_upper_case_globals)]
-// pub const GL_COMPRESSED_RGBA_ASTC_10x6: GLenum = 0x93b9;
-// #[allow(non_upper_case_globals)]
-// pub const GL_COMPRESSED_RGBA_ASTC_10x8: GLenum = 0x93ba;
-// #[allow(non_upper_case_globals)]
-// pub const GL_COMPRESSED_RGBA_ASTC_10x10: GLenum = 0x93bb;
-// #[allow(non_upper_case_globals)]
-// pub const GL_COMPRESSED_RGBA_ASTC_12x10: GLenum = 0x93bc;
-// #[allow(non_upper_case_globals)]
-// pub const GL_COMPRESSED_RGBA_ASTC_12x12: GLenum = 0x93bd;
-
 #[allow(non_upper_case_globals)]
-pub const GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4: GLenum = 0x93d0;
+pub const GL_COMPRESSED_RGBA_ASTC_8x5: GLenum = 0x93b5;
+#[allow(non_upper_case_globals)]
+pub const GL_COMPRESSED_RGBA_ASTC_8x6: GLenum = 0x93b6;
+#[allow(non_upper_case_globals)]
+pub const GL_COMPRESSED_RGBA_ASTC_8x8: GLenum = 0x93b7;
+#[allow(non_upper_case_globals)]
+pub const GL_COMPRESSED_RGBA_ASTC_10x5: GLenum = 0x93b8;
+#[allow(non_upper_case_globals)]
+pub const GL_COMPRESSED_RGBA_ASTC_10x6: GLenum = 0x93b9;
+#[allow(non_upper_case_globals)]
+pub const GL_COMPRESSED_RGBA_ASTC_10x8: GLenum = 0x93ba;
+#[allow(non_upper_case_globals)]
+pub const GL_COMPRESSED_RGBA_ASTC_10x10: GLenum = 0x93bb;
+#[allow(non_upper_case_globals)]
+pub const GL_COMPRESSED_RGBA_ASTC_12x10: GLenum = 0x93bc;
+#[allow(non_upper_case_globals)]
+pub const GL_COMPRESSED_RGBA_ASTC_12x12: GLenum = 0x93bd;
+
+// #[allow(non_upper_case_globals)]
+// pub const GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4: GLenum = 0x93d0;
 // #[allow(non_upper_case_globals)]
 // pub const GL_COMPRESSED_SRGB8_ALPHA8_ASTC_5x4: GLenum = 0x93d1;
 // #[allow(non_upper_case_globals)]
@@ -102,23 +102,20 @@ pub const GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4: GLenum = 0x93d0;
 fn to_gl_internal_format(format: CompressionFormat) -> GLenum {
     use CompressionFormat::*;
     match format {
-        ASTC(4, 4) => GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4,
-        // ASTC(4, 4) => GL_COMPRESSED_RGBA_ASTC_4x4,
-        ASTC(6, 6) => GL_COMPRESSED_RGBA_ASTC_6x6,
-        // ASTC_4x4 => GL_COMPRESSED_RGBA_ASTC_4x4,
-        // ASTC_5x4 => GL_COMPRESSED_RGBA_ASTC_5x4,
-        // ASTC_5x5 => GL_COMPRESSED_RGBA_ASTC_5x5,
-        // ASTC_6x5 => GL_COMPRESSED_RGBA_ASTC_6x5,
-        // ASTC_6x6 => GL_COMPRESSED_RGBA_ASTC_6x6,
-        // ASTC_8x5 => GL_COMPRESSED_RGBA_ASTC_8x5,
-        // ASTC_8x6 => GL_COMPRESSED_RGBA_ASTC_8x6,
-        // ASTC_8x8 => GL_COMPRESSED_RGBA_ASTC_8x8,
-        // ASTC_10x5 => GL_COMPRESSED_RGBA_ASTC_10x5,
-        // ASTC_10x6 => GL_COMPRESSED_RGBA_ASTC_10x6,
-        // ASTC_10x8 => GL_COMPRESSED_RGBA_ASTC_10x8,
-        // ASTC_10x10 => GL_COMPRESSED_RGBA_ASTC_10x10,
-        // ASTC_12x10 => GL_COMPRESSED_RGBA_ASTC_12x10,
-        // ASTC_12x12 => GL_COMPRESSED_RGBA_ASTC_12x12,
+        ASTC { x: 4, y: 4 } => GL_COMPRESSED_RGBA_ASTC_4x4,
+        ASTC { x: 5, y: 4 } => GL_COMPRESSED_RGBA_ASTC_5x4,
+        ASTC { x: 5, y: 5 } => GL_COMPRESSED_RGBA_ASTC_5x5,
+        ASTC { x: 6, y: 5 } => GL_COMPRESSED_RGBA_ASTC_6x5,
+        ASTC { x: 6, y: 6 } => GL_COMPRESSED_RGBA_ASTC_6x6,
+        ASTC { x: 8, y: 5 } => GL_COMPRESSED_RGBA_ASTC_8x5,
+        ASTC { x: 8, y: 6 } => GL_COMPRESSED_RGBA_ASTC_8x6,
+        ASTC { x: 8, y: 8 } => GL_COMPRESSED_RGBA_ASTC_8x8,
+        ASTC { x: 10, y: 5 } => GL_COMPRESSED_RGBA_ASTC_10x5,
+        ASTC { x: 10, y: 6 } => GL_COMPRESSED_RGBA_ASTC_10x6,
+        ASTC { x: 10, y: 8 } => GL_COMPRESSED_RGBA_ASTC_10x8,
+        ASTC { x: 10, y: 10 } => GL_COMPRESSED_RGBA_ASTC_10x10,
+        ASTC { x: 12, y: 10 } => GL_COMPRESSED_RGBA_ASTC_12x10,
+        ASTC { x: 12, y: 12 } => GL_COMPRESSED_RGBA_ASTC_12x12,
         // ASTC_4x4_SRGB => GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4,
         // ASTC_5x4_SRGB => GL_COMPRESSED_SRGB8_ALPHA8_ASTC_5x4,
         // ASTC_5x5_SRGB => GL_COMPRESSED_SRGB8_ALPHA8_ASTC_5x5,
