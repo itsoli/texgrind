@@ -2,3 +2,7 @@
 	path = astcenc-sys/vendor
 	url = https://github.com/ARM-software/astc-encoder.git
 	branch = main
+[submodule "etcpak-sys/vendor"]
+	path = etcpak-sys/vendor
+	url = https://github.com/itsoli/etcpak.git
+	branch = master
