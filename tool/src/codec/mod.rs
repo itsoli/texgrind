@@ -8,6 +8,8 @@ use crate::types::{ChannelType, ColorFormat, ColorSpace, CompressionFormat, Dime
 
 mod astcenc;
 use astcenc::AstcEncoder;
+mod etcpak;
+use etcpak::{EtcEncoder, EtcFormat};
 
 #[derive(Debug)]
 pub enum CodecError {
@@ -40,17 +42,23 @@ pub(crate) fn create_encoder(
     color_space: ColorSpace,
     quality: f32,
 ) -> Result<Box<dyn Encoder>> {
-    let (block_size, _) = format.block_info();
     use CompressionFormat::*;
     let encoder = match format {
-        ASTC { x: _, y: _ } => AstcEncoder::new(
-            pool,
-            block_size,
-            color_format,
-            channel_type,
-            color_space,
-            quality,
-        ),
-    }?;
-    Ok(Box::new(encoder))
+        ASTC { x: _, y: _ } => {
+            let (block_size, _) = format.block_info();
+            Box::new(AstcEncoder::new(
+                pool,
+                block_size,
+                color_format,
+                channel_type,
+                color_space,
+                quality,
+            )?) as Box<dyn Encoder>
+        }
+        ETC_RGB | ETC2_RGB | ETC2_RGBA => {
+            Box::new(EtcEncoder::new(pool, EtcFormat::try_from(format).unwrap())?)
+                as Box<dyn Encoder>
+        }
+    };
+    Ok(encoder)
 }

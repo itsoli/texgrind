@@ -8,6 +8,7 @@ edition = "2021"
 astcenc-sys = { path = "../astcenc-sys" }
 async-trait = "^0.1.53"
 clap = { version = "^3.1.8", features = ["derive"] }
+etcpak-sys = { path = "../etcpak-sys" }
 futures = { version = "^0.3.21", features = ["std", "async-await", "executor", "thread-pool"] }
 num_cpus = "^1.13.1"
 palette = "^0.6.0"

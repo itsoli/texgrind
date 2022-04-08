@@ -798,6 +798,7 @@ dependencies = [
  "astcenc-sys",
  "async-trait",
  "clap 3.1.8",
+ "etcpak-sys",
  "futures",
  "num_cpus",
  "palette",

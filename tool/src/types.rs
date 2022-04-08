@@ -39,14 +39,14 @@ pub enum CompressionFormat {
     // BC3,
 
     // Ericsson Texture Compression (ETC)
-    // /// 24-bit RGB, 64-bit 4x4 block
-    // ETC_RGB,
+    /// 24-bit RGB, 64-bit 4x4 block
+    ETC_RGB,
 
     // Ericsson Texture Compression 2 (ETC2)
-    // /// 4x4 24-bit RGB, 64-bit 4x4 block
-    // ETC2_RGB,
-    // // 4x4 32-bit RGBA, 128-bit 4x4 block
-    // ETC2_RGBA,
+    /// 24-bit RGB, 64-bit 4x4 block
+    ETC2_RGB,
+    /// 32-bit RGBA, 128-bit 4x4 block
+    ETC2_RGBA,
 }
 
 impl ArgEnum for CompressionFormat {
@@ -68,6 +68,9 @@ impl ArgEnum for CompressionFormat {
             ASTC { x: 10, y: 10 },
             ASTC { x: 12, y: 10 },
             ASTC { x: 12, y: 12 },
+            ETC_RGB,
+            ETC2_RGB,
+            ETC2_RGBA,
         ];
         VALUES
     }
@@ -92,6 +95,9 @@ impl ArgEnum for CompressionFormat {
             ASTC { x: 10, y: 10 } => Some(PossibleValue::new("astc_10x10")),
             ASTC { x: 12, y: 10 } => Some(PossibleValue::new("astc_12x10")),
             ASTC { x: 12, y: 12 } => Some(PossibleValue::new("astc_12x12")),
+            ETC_RGB => Some(PossibleValue::new("etc_rgb")),
+            ETC2_RGB => Some(PossibleValue::new("etc2_rgb")),
+            ETC2_RGBA => Some(PossibleValue::new("etc2_rgba")),
             _ => None,
         }
     }
@@ -185,6 +191,9 @@ impl CompressionFormat {
         use CompressionFormat::*;
         match self {
             ASTC { x, y } => (BlockSize::D2(x, y), 16),
+            ETC_RGB => (BlockSize::D2(4, 4), 8),
+            ETC2_RGB => (BlockSize::D2(4, 4), 8),
+            ETC2_RGBA => (BlockSize::D2(4, 4), 16),
         }
     }
 }
