@@ -1,17 +1,15 @@
 [package]
 name = "textool"
-version = "0.1.0"
+version = "0.2.0"
 authors = ["Oliver Paschke <oli.paschke@gmail.com>"]
 edition = "2021"
 
 [dependencies]
 astcenc-sys = { path = "../astcenc-sys" }
-async-trait = "^0.1.53"
-clap = { version = "^3.1.8", features = ["derive"] }
+clap = { version = "^3.1.9", features = ["derive"] }
 etcpak-sys = { path = "../etcpak-sys" }
-futures = { version = "^0.3.21", features = ["std", "async-await", "executor", "thread-pool"] }
-num_cpus = "^1.13.1"
 palette = "^0.6.0"
+rayon = "^1.5.2"
 resize = "^0.7.2"
 rgb = "^0.8.32"
 spng = { version = "0.2.0-alpha.2", features = ["zlib-ng"] }

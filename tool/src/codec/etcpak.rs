@@ -1,38 +1,11 @@
 use ::etcpak_sys::{self as sys, CompressEtc1Rgb, CompressEtc2Rgb, CompressEtc2Rgba};
 
-use async_trait::async_trait;
-use futures::future::join_all;
+use rayon::prelude::*;
 use std::cmp;
-use std::error;
-use std::fmt;
-use std::mem::MaybeUninit;
 use std::result;
 
 use crate::codec::{CodecError, Encoder};
-use crate::thread_pool::ThreadPool;
-use crate::types::CompressionFormat;
-use crate::types::{BlockSize, ChannelType, ColorFormat, ColorSpace, Dimensions};
-
-// #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
-// #[repr(u32)]
-// enum Error {
-//     Unknown = u32::MAX,
-// }
-
-// impl error::Error for Error {}
-
-// impl fmt::Display for Error {
-//     fn fmt(&self, fmt: &mut fmt::Formatter) -> result::Result<(), fmt::Error> {
-//         use self::Error::*;
-//         write!(
-//             fmt,
-//             "{}",
-//             match self {
-//                 Unknown => "unknown",
-//             }
-//         )
-//     }
-// }
+use crate::types::{CompressionFormat, Dimensions};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[allow(non_camel_case_types)]
@@ -43,6 +16,19 @@ pub(crate) enum EtcFormat {
     ETC2_RGB,
     /// ETC2, 4x4 32-bit RGBA, 128-bit 4x4 block
     ETC2_RGBA,
+}
+
+impl EtcFormat {
+    fn block_size(self) -> (usize, usize) {
+        (4, 4)
+    }
+    fn block_bytes(self) -> usize {
+        if self == EtcFormat::ETC2_RGBA {
+            16
+        } else {
+            8
+        }
+    }
 }
 
 impl TryFrom<CompressionFormat> for EtcFormat {
@@ -90,40 +76,24 @@ unsafe fn compress_etc2_rgba(src: *const u8, dst: *mut u8, blocks: usize, width:
 }
 
 pub(crate) struct EtcEncoder {
-    pool: ThreadPool,
     format: EtcFormat,
 }
 
 impl EtcEncoder {
-    pub fn new(pool: ThreadPool, format: EtcFormat) -> Result<Self, CodecError> {
-        Ok(Self { pool, format })
+    pub fn new(format: EtcFormat) -> Result<Self, CodecError> {
+        Ok(Self { format })
     }
-}
 
-#[async_trait]
-impl Encoder for EtcEncoder {
-    async fn encode_image(
-        &mut self,
-        dim: Dimensions,
+    fn encode_part(
+        &self,
+        width: usize,
+        height: usize,
         src: &[u8],
         dst: &mut [u8],
-    ) -> result::Result<(), CodecError> {
-        let (width, height) = match dim {
-            Dimensions::D2(x, y) => Ok((x, y)),
-            _ => Err(CodecError::Specific(format!("ETC supports only 2d"))),
-        }?;
-
-        // compress expects color channels reversed: bgra
-        let compress = match self.format {
-            EtcFormat::ETC_RGB => compress_etc_rgb,
-            EtcFormat::ETC2_RGB => compress_etc2_rgb,
-            EtcFormat::ETC2_RGBA => compress_etc2_rgba,
-        };
-
+    ) {
         let bytes_per_pixel = 4; // 4-byte rgba source color
-        let block_bytes: usize = if self.format == EtcFormat::ETC2_RGBA { 16 } else { 8 };
-        let block_x: usize = 4;
-        let block_y: usize = 4;
+        let block_bytes = self.format.block_bytes();
+        let (block_x, block_y) = self.format.block_size();
 
         let block_count_x = (width + block_x - 1) / block_x;
         let block_count_y = (height + block_y - 1) / block_y;
@@ -131,6 +101,13 @@ impl Encoder for EtcEncoder {
         let x_bytes = width * bytes_per_pixel;
         let x_bytes_max = (width - 1) * bytes_per_pixel;
         let y_bytes_max = (height - 1) * width * bytes_per_pixel;
+
+        // compress expects color channels reversed: bgra
+        let compress = match self.format {
+            EtcFormat::ETC_RGB => compress_etc_rgb,
+            EtcFormat::ETC2_RGB => compress_etc2_rgb,
+            EtcFormat::ETC2_RGBA => compress_etc2_rgba,
+        };
 
         let mut block: [u8; 64] = [0; 64]; // block_x * block_y * bytes_per_pixel
 
@@ -157,6 +134,45 @@ impl Encoder for EtcEncoder {
                     compress(src_ptr, dst_ptr, 1, block_x);
                 }
             }
+        }
+    }
+}
+
+impl Encoder for EtcEncoder {
+    fn encode_image(
+        &mut self,
+        dim: Dimensions,
+        src: &[u8],
+        dst: &mut [u8],
+    ) -> result::Result<(), CodecError> {
+        let (width, height) = match dim {
+            Dimensions::D2(x, y) => Ok((x, y)),
+            _ => Err(CodecError::Specific(format!("ETC supports only 2d"))),
+        }?;
+
+        let bytes_per_pixel = 4; // 4-byte rgba source color
+        let block_bytes = self.format.block_bytes();
+        let (block_x, block_y) = self.format.block_size();
+
+        let block_count_x = (width + block_x - 1) / block_x;
+        let block_count_y = (height + block_y - 1) / block_y;
+
+        let thread_count = cmp::min(rayon::current_num_threads(), block_count_y);
+
+        if thread_count > 1 {
+            let lines_per_thread = block_count_y / thread_count;
+            let src_row_bytes = width * bytes_per_pixel;
+            let src_line_bytes = src_row_bytes * block_y;
+            let dst_line_bytes = block_count_x * block_bytes;
+
+            let src_chunks = src.par_chunks(src_line_bytes * lines_per_thread);
+            let dst_chunks = dst.par_chunks_mut(dst_line_bytes * lines_per_thread);
+            src_chunks.zip(dst_chunks).for_each(|(src, dst)| {
+                let height = src.len() / src_row_bytes;
+                self.encode_part(width, height, src, dst);
+            });
+        } else {
+            self.encode_part(width, height, src, dst);
         }
 
         Ok(())

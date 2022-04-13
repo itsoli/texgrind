@@ -1,6 +1,5 @@
 use clap::{self, Parser};
-use futures::executor::block_on;
-use num_cpus;
+use rayon;
 use std::error;
 use std::fs;
 use std::io::{self, Write};
@@ -11,12 +10,10 @@ mod codec;
 mod gl_format;
 mod image;
 mod ktx;
-mod thread_pool;
 mod types;
 
 use codec::create_encoder;
 use ktx::{write_ktx, DataDescriptor};
-use thread_pool::ThreadPool;
 use types::{CompressionFormat, Dimensions, ResizeFilter, Sign};
 
 type Result<T> = result::Result<T, Box<dyn error::Error>>;
@@ -72,7 +69,9 @@ fn prev_power_of_two(x: usize) -> usize {
 fn main() -> Result<()> {
     let options: Options = Options::parse();
 
-    let pool = ThreadPool::new(options.jobs.unwrap_or(num_cpus::get()));
+    if let Some(jobs) = options.jobs {
+        rayon::ThreadPoolBuilder::new().num_threads(jobs).build_global().unwrap();
+    }
 
     let (image_info, mut input_image) = if let Some(input) = options.input {
         image::decode_rgba(&mut fs::File::open(input)?)
@@ -168,7 +167,6 @@ fn main() -> Result<()> {
     );
 
     let mut encoder = create_encoder(
-        pool,
         options.format,
         image_info.color_format,
         image_info.channel_type,
@@ -178,7 +176,7 @@ fn main() -> Result<()> {
 
     for level in 0..level_data.len() {
         let dim = level_data.dimensions(level);
-        block_on(encoder.encode_image(dim, level_data.slice(level), compressed.mut_slice(level)))?;
+        encoder.encode_image(dim, level_data.slice(level), compressed.mut_slice(level))?;
     }
 
     let desc = DataDescriptor {

@@ -2,15 +2,13 @@ use astcenc_sys::{
     self as sys, astcenc_compress_image, astcenc_compress_reset, astcenc_config_init,
     astcenc_context, astcenc_context_alloc, astcenc_context_free,
 };
-use async_trait::async_trait;
-use futures::future::join_all;
+use rayon::prelude::*;
 use std::error;
 use std::fmt;
 use std::mem::MaybeUninit;
 use std::result;
 
 use crate::codec::{CodecError, Encoder};
-use crate::thread_pool::ThreadPool;
 use crate::types::{BlockSize, ChannelType, ColorFormat, ColorSpace, Dimensions};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -282,7 +280,6 @@ unsafe impl Send for Image {}
 unsafe impl Sync for Image {}
 
 pub(crate) struct AstcEncoder {
-    pool: ThreadPool,
     context: Context,
     data_type: sys::astcenc_type,
     swizzle: Swizzle,
@@ -290,20 +287,19 @@ pub(crate) struct AstcEncoder {
 
 impl AstcEncoder {
     pub fn new(
-        pool: ThreadPool,
         block: BlockSize,
         color_format: ColorFormat,
         channel_type: ChannelType,
         color_space: ColorSpace,
         quality: f32,
     ) -> Result<Self, CodecError> {
-        let context = Context::new(block, color_space, quality, pool.num_threads())?;
+        let num_threads = rayon::current_num_threads();
+        let context = Context::new(block, color_space, quality, num_threads)?;
         let data_type = channel_type_into_sys(channel_type).ok_or(CodecError::Specific(
             format!("ASTC unsupported channel type {:?}", channel_type),
         ))?;
 
         Ok(Self {
-            pool,
             context,
             data_type,
             swizzle: Swizzle::from(color_format),
@@ -311,23 +307,29 @@ impl AstcEncoder {
     }
 }
 
-struct Workload {
+#[derive(Clone, Copy, Debug)]
+struct Destination {
     pub data: *mut u8,
     pub len: usize,
 }
 
-impl Workload {
+impl Destination {
+    fn new(dst: &mut [u8]) -> Self {
+        Self {
+            data: dst.as_mut_ptr(),
+            len: dst.len(),
+        }
+    }
+
     fn as_mut_slice(&self) -> &mut [u8] {
         unsafe { std::slice::from_raw_parts_mut(self.data, self.len) }
     }
 }
 
-unsafe impl Send for Workload {}
-unsafe impl Sync for Workload {}
+unsafe impl Send for Destination {}
 
-#[async_trait]
 impl Encoder for AstcEncoder {
-    async fn encode_image(
+    fn encode_image(
         &mut self,
         dim: Dimensions,
         src: &[u8],
@@ -336,29 +338,16 @@ impl Encoder for AstcEncoder {
         let slices = &[src];
         let image = Image::new(dim, self.data_type, slices);
 
-        let thread_count = self.pool.num_threads();
-        if thread_count > 1 {
-            let mut jobs = (0..thread_count)
-                .map(|thread_index| {
-                    let mut context = self.context;
-                    let swizzle = self.swizzle;
-                    let image = image;
-                    let work = Workload {
-                        data: dst.as_mut_ptr(),
-                        len: dst.len(),
-                    };
-
-                    let future = async move {
-                        context.compress_image(image, swizzle, work.as_mut_slice(), thread_index)
-                    };
-
-                    self.pool.spawn(future)
+        let num_threads = rayon::current_num_threads();
+        if num_threads > 1 {
+            let dst = Destination::new(dst);
+            (0..num_threads)
+                .into_par_iter()
+                .map_with((self.context, dst), |(context, dst), thread_index| {
+                    context.compress_image(image, self.swizzle, dst.as_mut_slice(), thread_index)
                 })
-                .collect::<Vec<_>>();
-
-            for result in join_all(jobs.iter_mut()).await {
-                result?;
-            }
+                // propagate first error or ok
+                .reduce(|| Ok(()), |a, b| if a.is_err() { a } else { b })?;
         } else {
             self.context.compress_image(image, self.swizzle, dst, 0)?;
         }
