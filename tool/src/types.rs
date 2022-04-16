@@ -111,6 +111,7 @@ pub enum ColorFormat {
     RGBA,
 }
 
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ChannelType {
     U8,
@@ -144,6 +145,7 @@ impl ChannelType {
 //     SRGB(DynamicRange),
 // }
 
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ColorSpace {
     /// linear color
@@ -161,6 +163,7 @@ pub struct InputImageInfo {
     pub color_space: ColorSpace,
 }
 
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Dimensions<T = usize>
 where
