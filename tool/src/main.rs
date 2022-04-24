@@ -14,7 +14,7 @@ mod types;
 
 use codec::create_encoder;
 use ktx::{write_ktx, DataDescriptor};
-use types::{CompressionFormat, Dimensions, ResizeFilter, Sign};
+use types::{ColorSpace, Dimensions, PixelFormat, ResizeFilter, Sign};
 
 type Result<T> = result::Result<T, Box<dyn error::Error>>;
 
@@ -23,10 +23,13 @@ type Result<T> = result::Result<T, Box<dyn error::Error>>;
 struct Options {
     /// The texture compression format to use
     #[clap(name = "FORMAT", arg_enum)]
-    format: CompressionFormat,
+    format: PixelFormat,
     /// Input file (read from standard input stream if omitted)
     #[clap(name = "INPUT", parse(from_os_str))]
     input: Option<PathBuf>,
+    /// Explicitly set color space of input data
+    #[clap(short='c', long, arg_enum)]
+    input_color_space: Option<ColorSpace>,
     /// Ouput file (write to standard output if omitted)
     #[clap(short, long, parse(from_os_str))]
     output: Option<PathBuf>,
@@ -74,9 +77,9 @@ fn main() -> Result<()> {
     }
 
     let (image_info, mut input_image) = if let Some(input) = options.input {
-        image::decode_rgba(&mut fs::File::open(input)?)
+        image::decode_rgba8(&mut fs::File::open(input)?, options.input_color_space)
     } else {
-        image::decode_rgba(&mut io::stdin())
+        image::decode_rgba8(&mut io::stdin(), options.input_color_space)
     }?;
 
     let mut width = image_info.width;
@@ -117,17 +120,16 @@ fn main() -> Result<()> {
     let mut level_data = image::MipmapData::uncompressed(
         width,
         height,
-        image_info.channel_type.byte_size() * 4,
+        image_info.pixel_format.byte_size(),
         options.mipmaps.unwrap_or(Some(1)),
     );
 
     if width != image_info.width || height != image_info.height {
-        image::resize_rgba(
+        image::resize_rgba8(
             image_info.width,
             image_info.height,
             width,
             height,
-            image_info.channel_type,
             options.filter,
             &input_image,
             level_data.mut_slice(0),
@@ -142,12 +144,11 @@ fn main() -> Result<()> {
     // optionally create mipmap chain
     for level in 1..level_data.len() {
         let (level_width, level_height, _) = level_data.dimensions(level).to_tuple(0); // fixme
-        image::resize_rgba(
+        image::resize_rgba8(
             width,
             height,
             level_width,
             level_height,
-            image_info.channel_type,
             options.filter,
             &input_image,
             level_data.mut_slice(level),
@@ -157,7 +158,7 @@ fn main() -> Result<()> {
     input_image = Vec::new();
     input_image.clear();
 
-    let (block_size, block_bytes) = options.format.block_info();
+    let (block_size, block_bytes) = options.format.describe();
 
     let mut compressed = image::MipmapData::new(
         Dimensions::D2(width, height),
@@ -168,9 +169,10 @@ fn main() -> Result<()> {
 
     let mut encoder = create_encoder(
         options.format,
-        image_info.color_format,
-        image_info.channel_type,
-        image_info.color_space,
+        image_info.pixel_format,
+        // image_info.color_format,
+        // image_info.channel_type,
+        // image_info.color_space,
         options.quality,
     )?;
 
@@ -184,6 +186,7 @@ fn main() -> Result<()> {
         width: width,
         height: height,
         levels: compressed.len(),
+        yflipped: options.yflip,
         ..DataDescriptor::default()
     };
     let output_buffer = write_ktx(&desc, &compressed.create_slices())?;

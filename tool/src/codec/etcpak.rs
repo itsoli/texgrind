@@ -5,17 +5,17 @@ use std::cmp;
 use std::result;
 
 use crate::codec::{CodecError, Encoder};
-use crate::types::{CompressionFormat, Dimensions};
+use crate::types::{Dimensions, PixelFormat};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[allow(non_camel_case_types)]
 pub(crate) enum EtcFormat {
     /// ETC1, 24-bit RGB, 64-bit 4x4 block
-    ETC_RGB,
+    EtcRgb,
     /// ETC2, 4x4 24-bit RGB, 64-bit 4x4 block
-    ETC2_RGB,
+    Etc2Rgb,
     /// ETC2, 4x4 32-bit RGBA, 128-bit 4x4 block
-    ETC2_RGBA,
+    Etc2Rgba,
 }
 
 impl EtcFormat {
@@ -23,7 +23,7 @@ impl EtcFormat {
         (4, 4)
     }
     fn block_bytes(self) -> usize {
-        if self == EtcFormat::ETC2_RGBA {
+        if self == EtcFormat::Etc2Rgba {
             16
         } else {
             8
@@ -31,14 +31,14 @@ impl EtcFormat {
     }
 }
 
-impl TryFrom<CompressionFormat> for EtcFormat {
+impl TryFrom<PixelFormat> for EtcFormat {
     type Error = ();
 
-    fn try_from(value: CompressionFormat) -> Result<Self, Self::Error> {
+    fn try_from(value: PixelFormat) -> Result<Self, Self::Error> {
         match value {
-            CompressionFormat::ETC_RGB => Ok(EtcFormat::ETC_RGB),
-            CompressionFormat::ETC2_RGB => Ok(EtcFormat::ETC2_RGB),
-            CompressionFormat::ETC2_RGBA => Ok(EtcFormat::ETC2_RGBA),
+            PixelFormat::EtcRgb8 => Ok(EtcFormat::EtcRgb),
+            PixelFormat::Etc2Rgb8 | PixelFormat::Etc2Rgb8Srgb => Ok(EtcFormat::Etc2Rgb),
+            PixelFormat::Etc2Rgba8 | PixelFormat::Etc2Rgba8Srgb => Ok(EtcFormat::Etc2Rgba),
             _ => Err(()),
         }
     }
@@ -104,9 +104,9 @@ impl EtcEncoder {
 
         // compress expects color channels reversed: bgra
         let compress = match self.format {
-            EtcFormat::ETC_RGB => compress_etc_rgb,
-            EtcFormat::ETC2_RGB => compress_etc2_rgb,
-            EtcFormat::ETC2_RGBA => compress_etc2_rgba,
+            EtcFormat::EtcRgb => compress_etc_rgb,
+            EtcFormat::Etc2Rgb => compress_etc2_rgb,
+            EtcFormat::Etc2Rgba => compress_etc2_rgba,
         };
 
         let mut block: [u8; 64] = [0; 64]; // block_x * block_y * bytes_per_pixel

@@ -1,5 +1,5 @@
 use crate::gl_format::GLPixelFormat;
-use crate::types::CompressionFormat;
+use crate::types::PixelFormat;
 
 use std::error;
 use std::fmt;
@@ -58,7 +58,7 @@ pub type Result<T> = result::Result<T, KtxError>;
 
 pub struct DataDescriptor {
     /// The format of the image data.
-    pub format: CompressionFormat,
+    pub format: PixelFormat,
     /// The width of the texture image for level 0, in pixels.
     pub width: usize,
     /// The height of the texture image for level 0, in pixels.
@@ -86,7 +86,7 @@ pub struct DataDescriptor {
 impl Default for DataDescriptor {
     fn default() -> Self {
         Self {
-            format: CompressionFormat::ASTC { x: 4, y: 4 },
+            format: PixelFormat::Rgba8Unorm,
             width: 0,
             height: 0,
             depth: 0,

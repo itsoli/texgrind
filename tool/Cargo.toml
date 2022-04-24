@@ -8,9 +8,9 @@ edition = "2021"
 astcenc-sys = { path = "../astcenc-sys" }
 clap = { version = "^3.1.18", features = ["derive"] }
 etcpak-sys = { path = "../etcpak-sys" }
-palette = "^0.6.0"
+fast_image_resize = "^0.9.1"
+fast-srgb8 = "^1.0.0"
 rayon = "^1.5.3"
-resize = "^0.7.2"
-rgb = "^0.8.32"
+# resize = "^0.7.2"
+# rgb = "^0.8.32"
 spng = { version = "0.2.0-alpha.2", features = ["zlib-ng"] }
-# srgb = "^0.3.0"

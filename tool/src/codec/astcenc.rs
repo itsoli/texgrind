@@ -9,7 +9,7 @@ use std::mem::MaybeUninit;
 use std::result;
 
 use crate::codec::{CodecError, Encoder};
-use crate::types::{BlockSize, ChannelType, ColorFormat, ColorSpace, Dimensions};
+use crate::types::{BlockSize, Dimensions};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 #[repr(u32)]
@@ -116,29 +116,30 @@ macro_rules! execute {
     };
 }
 
-fn channel_type_into_sys(channel_type: ChannelType) -> Option<sys::astcenc_type> {
-    use ChannelType::*;
-    match channel_type {
-        U8 => Some(sys::astcenc_type_ASTCENC_TYPE_U8),
-        U16 => None,
-        F32 => Some(sys::astcenc_type_ASTCENC_TYPE_F32),
-    }
-}
+// fn channel_type_into_sys(channel_type: ChannelType) -> Option<sys::astcenc_type> {
+//     use ChannelType::*;
+//     match channel_type {
+//         U8 => Some(sys::astcenc_type_ASTCENC_TYPE_U8),
+//         U16 => None,
+//         F32 => Some(sys::astcenc_type_ASTCENC_TYPE_F32),
+//     }
+// }
 
+#[allow(dead_code)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 #[repr(u32)]
-enum SwizzleSelector {
+pub enum SwizzleSelector {
     Red = sys::astcenc_swz_ASTCENC_SWZ_R,
     Green = sys::astcenc_swz_ASTCENC_SWZ_G,
     Blue = sys::astcenc_swz_ASTCENC_SWZ_B,
     Alpha = sys::astcenc_swz_ASTCENC_SWZ_A,
-    // Zero = sys::astcenc_swz_ASTCENC_SWZ_0,
+    Zero = sys::astcenc_swz_ASTCENC_SWZ_0,
     One = sys::astcenc_swz_ASTCENC_SWZ_1,
-    // Z = sys::astcenc_swz_ASTCENC_SWZ_Z,
+    Z = sys::astcenc_swz_ASTCENC_SWZ_Z,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-struct Swizzle {
+pub struct Swizzle {
     pub r: SwizzleSelector,
     pub g: SwizzleSelector,
     pub b: SwizzleSelector,
@@ -156,35 +157,95 @@ impl Swizzle {
     }
 }
 
-impl From<ColorFormat> for Swizzle {
-    fn from(format: ColorFormat) -> Self {
-        use ColorFormat::*;
-        use SwizzleSelector::*;
-        match format {
-            L => Swizzle {
-                r: Red,
-                g: Red,
-                b: Red,
-                a: One,
-            },
-            LA => Swizzle {
-                r: Red,
-                g: Red,
-                b: Red,
-                a: Alpha,
-            },
-            RGB => Swizzle {
-                r: Red,
-                g: Green,
-                b: Blue,
-                a: One,
-            },
-            RGBA => Swizzle {
-                r: Red,
-                g: Green,
-                b: Blue,
-                a: Alpha,
-            },
+impl Into<sys::astcenc_swizzle> for Swizzle {
+    fn into(self) -> sys::astcenc_swizzle {
+        sys::astcenc_swizzle {
+            r: self.r as sys::astcenc_swz,
+            g: self.g as sys::astcenc_swz,
+            b: self.b as sys::astcenc_swz,
+            a: self.a as sys::astcenc_swz,
+        }
+    }
+}
+
+// impl From<ColorFormat> for Swizzle {
+//     fn from(format: ColorFormat) -> Self {
+//         use ColorFormat::*;
+//         use SwizzleSelector::*;
+//         match format {
+//             L => Swizzle {
+//                 r: Red,
+//                 g: Red,
+//                 b: Red,
+//                 a: One,
+//             },
+//             LA => Swizzle {
+//                 r: Red,
+//                 g: Red,
+//                 b: Red,
+//                 a: Alpha,
+//             },
+//             RGB => Swizzle {
+//                 r: Red,
+//                 g: Green,
+//                 b: Blue,
+//                 a: One,
+//             },
+//             RGBA => Swizzle {
+//                 r: Red,
+//                 g: Green,
+//                 b: Blue,
+//                 a: Alpha,
+//             },
+//         }
+//     }
+// }
+
+/// A texel component data format.
+#[allow(dead_code)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum ComponentFormat {
+    /// Unorm 8-bit data per component.
+    U8,
+    /// 16-bit float per component.
+    F16,
+    /// 32-bit float per component.
+    F32,
+}
+
+impl Into<sys::astcenc_type> for ComponentFormat {
+    fn into(self) -> sys::astcenc_type {
+        use ComponentFormat::*;
+        match self {
+            U8 => sys::astcenc_type_ASTCENC_TYPE_U8,
+            F16 => sys::astcenc_type_ASTCENC_TYPE_F16,
+            F32 => sys::astcenc_type_ASTCENC_TYPE_F32,
+        }
+    }
+}
+
+/// A codec color profile.
+#[allow(dead_code)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Profile {
+    /// The LDR linear color profile.
+    Ldr,
+    /// The LDR sRGB color profile.
+    LdrSrgb,
+    /// The HDR RGB with LDR alpha color profile.
+    HdrRgbLdrA,
+    /// The HDR RGBA color profile.
+    Hdr,
+}
+
+impl Into<sys::astcenc_profile> for Profile {
+    fn into(self) -> sys::astcenc_profile {
+        use Profile::*;
+        match self {
+            Ldr => sys::astcenc_profile_ASTCENC_PRF_LDR,
+            LdrSrgb => sys::astcenc_profile_ASTCENC_PRF_LDR_SRGB,
+            HdrRgbLdrA => sys::astcenc_profile_ASTCENC_PRF_HDR_RGB_LDR_A,
+            Hdr => sys::astcenc_profile_ASTCENC_PRF_HDR,
         }
     }
 }
@@ -195,20 +256,21 @@ struct Context(pub *mut astcenc_context);
 impl Context {
     fn new(
         block: BlockSize,
-        color_space: ColorSpace,
+        // color_space: ColorSpace,
+        profile: Profile,
         quality: f32,
         thread_count: usize,
     ) -> result::Result<Self, CodecError> {
-        let profile = if color_space == ColorSpace::SRGB {
-            sys::astcenc_profile_ASTCENC_PRF_LDR_SRGB
-        } else {
-            sys::astcenc_profile_ASTCENC_PRF_LDR
-        };
+        // let profile = if color_space == ColorSpace::SRGB {
+        //     sys::astcenc_profile_ASTCENC_PRF_LDR_SRGB
+        // } else {
+        //     sys::astcenc_profile_ASTCENC_PRF_LDR
+        // };
         let (block_x, block_y, block_z) = block.to_tuple(1);
         let mut config = MaybeUninit::<sys::astcenc_config>::uninit();
         execute!(
             astcenc_config_init,
-            profile,
+            profile.into(),
             block_x as u32,
             block_y as u32,
             block_z as u32,
@@ -260,13 +322,13 @@ unsafe impl Send for Context {}
 struct Image(sys::astcenc_image);
 
 impl Image {
-    pub fn new(dim: Dimensions, data_type: sys::astcenc_type, data: &[&[u8]]) -> Self {
+    pub fn new(dim: Dimensions, data_type: ComponentFormat, data: &[&[u8]]) -> Self {
         let (dim_x, dim_y, dim_z) = dim.to_tuple(1);
         Self(sys::astcenc_image {
             dim_x: dim_x as u32,
             dim_y: dim_y as u32,
             dim_z: dim_z as u32,
-            data_type: data_type,
+            data_type: data_type.into(),
             data: data.as_ptr() as *mut _,
         })
     }
@@ -281,29 +343,48 @@ unsafe impl Sync for Image {}
 
 pub(crate) struct AstcEncoder {
     context: Context,
-    data_type: sys::astcenc_type,
+    // data_type: sys::astcenc_type,
+    data_type: ComponentFormat,
     swizzle: Swizzle,
 }
 
 impl AstcEncoder {
     pub fn new(
         block: BlockSize,
-        color_format: ColorFormat,
-        channel_type: ChannelType,
-        color_space: ColorSpace,
+        // color_format: ColorFormat,
+        // channel_type: ChannelType,
+        // color_space: ColorSpace,
+        profile: Profile,
+        // data_type: ComponentFormat,
         quality: f32,
     ) -> Result<Self, CodecError> {
         let num_threads = rayon::current_num_threads();
-        let context = Context::new(block, color_space, quality, num_threads)?;
-        let data_type = channel_type_into_sys(channel_type).ok_or(CodecError::Specific(
-            format!("ASTC unsupported channel type {:?}", channel_type),
-        ))?;
+        let context = Context::new(block, profile, quality, num_threads)?;
+        // let context = Context::new(block, color_space, quality, num_threads)?;
+        // let data_type = channel_type_into_sys(channel_type).ok_or(CodecError::Specific(
+        //     format!("ASTC unsupported channel type {:?}", channel_type),
+        // ))?;
+        let data_type = ComponentFormat::U8;
+        let swizzle = Swizzle {
+            r: SwizzleSelector::Red,
+            g: SwizzleSelector::Green,
+            b: SwizzleSelector::Blue,
+            a: SwizzleSelector::Alpha,
+        };
 
         Ok(Self {
             context,
             data_type,
-            swizzle: Swizzle::from(color_format),
+            swizzle,
         })
+    }
+
+    pub fn set_data_type(&mut self, data_type: ComponentFormat) {
+        self.data_type = data_type;
+    }
+
+    pub fn set_swizzle(&mut self, swizzle: Swizzle) {
+        self.swizzle = swizzle;
     }
 }
 
