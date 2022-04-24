@@ -84,13 +84,7 @@ impl EtcEncoder {
         Ok(Self { format })
     }
 
-    fn encode_part(
-        &self,
-        width: usize,
-        height: usize,
-        src: &[u8],
-        dst: &mut [u8],
-    ) {
+    fn encode_part(&self, width: usize, height: usize, src: &[u8], dst: &mut [u8]) {
         let bytes_per_pixel = 4; // 4-byte rgba source color
         let block_bytes = self.format.block_bytes();
         let (block_x, block_y) = self.format.block_size();

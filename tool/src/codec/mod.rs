@@ -2,8 +2,7 @@ use std::error;
 use std::fmt;
 use std::result;
 
-use crate::types::CompressionFormat;
-use crate::types::{Dimensions, PixelFormat};
+use crate::types::{CompressionFormat, Dimensions, PixelFormat};
 
 mod astcenc;
 use astcenc::{AstcEncoder, ComponentFormat, Profile, Swizzle, SwizzleSelector};
@@ -39,31 +38,12 @@ pub trait Encoder {
 pub(crate) fn create_encoder(
     output_format: PixelFormat,
     input_format: PixelFormat,
-    // color_format: ColorFormat,
-    // channel_type: ChannelType,
-    // color_space: ColorSpace,
     quality: f32,
 ) -> Result<Box<dyn Encoder>> {
     if input_format.is_compessed() {
         return Err(CodecError::UnsupportedInputFormat(input_format));
     }
 
-    // use CompressionFormat::*;
-    // let encoder = match format {
-    //     ASTC { x: _, y: _ } => {
-    //         let (block_size, _) = format.block_info();
-    //         Box::new(AstcEncoder::new(
-    //             block_size,
-    //             color_format,
-    //             channel_type,
-    //             color_space,
-    //             quality,
-    //         )?) as Box<dyn Encoder>
-    //     }
-    //     ETC_RGB | ETC2_RGB | ETC2_RGBA => {
-    //         Box::new(EtcEncoder::new(EtcFormat::try_from(format).unwrap())?) as Box<dyn Encoder>
-    //     }
-    // };
     let encoder = match output_format.compression_format() {
         Some(CompressionFormat::Astc) => {
             let (block_size, _) = output_format.describe();
@@ -85,5 +65,6 @@ pub(crate) fn create_encoder(
             return Err(CodecError::UnsupportedOutputFormat(output_format));
         },
     };
+
     Ok(encoder)
 }

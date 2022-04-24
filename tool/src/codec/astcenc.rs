@@ -256,16 +256,10 @@ struct Context(pub *mut astcenc_context);
 impl Context {
     fn new(
         block: BlockSize,
-        // color_space: ColorSpace,
         profile: Profile,
         quality: f32,
         thread_count: usize,
     ) -> result::Result<Self, CodecError> {
-        // let profile = if color_space == ColorSpace::SRGB {
-        //     sys::astcenc_profile_ASTCENC_PRF_LDR_SRGB
-        // } else {
-        //     sys::astcenc_profile_ASTCENC_PRF_LDR
-        // };
         let (block_x, block_y, block_z) = block.to_tuple(1);
         let mut config = MaybeUninit::<sys::astcenc_config>::uninit();
         execute!(
@@ -343,27 +337,14 @@ unsafe impl Sync for Image {}
 
 pub(crate) struct AstcEncoder {
     context: Context,
-    // data_type: sys::astcenc_type,
     data_type: ComponentFormat,
     swizzle: Swizzle,
 }
 
 impl AstcEncoder {
-    pub fn new(
-        block: BlockSize,
-        // color_format: ColorFormat,
-        // channel_type: ChannelType,
-        // color_space: ColorSpace,
-        profile: Profile,
-        // data_type: ComponentFormat,
-        quality: f32,
-    ) -> Result<Self, CodecError> {
+    pub fn new(block: BlockSize, profile: Profile, quality: f32) -> Result<Self, CodecError> {
         let num_threads = rayon::current_num_threads();
         let context = Context::new(block, profile, quality, num_threads)?;
-        // let context = Context::new(block, color_space, quality, num_threads)?;
-        // let data_type = channel_type_into_sys(channel_type).ok_or(CodecError::Specific(
-        //     format!("ASTC unsupported channel type {:?}", channel_type),
-        // ))?;
         let data_type = ComponentFormat::U8;
         let swizzle = Swizzle {
             r: SwizzleSelector::Red,

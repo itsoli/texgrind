@@ -1,14 +1,11 @@
 use core::num::NonZeroU32;
 use fast_image_resize as resize;
-// use rgb;
-// use rgb::FromSlice;
 use spng;
 use std::cmp;
 use std::error;
 use std::fmt;
 use std::io;
 use std::result;
-// use std::slice;
 
 use crate::types::{BlockSize, ColorSpace, Dimensions, InputImageInfo, PixelFormat, ResizeFilter};
 
@@ -17,10 +14,6 @@ pub enum ImageError {
     IoError(io::Error),
     PngError(spng::Error),
     ImageBufferError(resize::ImageBufferError),
-    // InvalidSourceBufferSize,
-    // InvalidDestinationBufferSize,
-    // OutOfMemory,
-    // InvalidParameters,
 }
 
 impl error::Error for ImageError {}
@@ -32,10 +25,6 @@ impl fmt::Display for ImageError {
             IoError(err) => write!(fmt, "{}", err),
             PngError(err) => write!(fmt, "{}", err),
             ImageBufferError(err) => write!(fmt, "{}", err),
-            // InvalidSourceBufferSize => write!(fmt, "Invalid source buffer size"),
-            // InvalidDestinationBufferSize => write!(fmt, "Invalid destination buffer size"),
-            // OutOfMemory => write!(fmt, "Out of memory"),
-            // InvalidParameters => write!(fmt, "Invalid parameters"),
         }
     }
 }
@@ -51,16 +40,6 @@ impl From<spng::Error> for ImageError {
         ImageError::PngError(err)
     }
 }
-
-// impl From<resize::Error> for ImageError {
-//     fn from(err: resize::Error) -> ImageError {
-//         use resize::Error::*;
-//         match err {
-//             OutOfMemory => ImageError::OutOfMemory,
-//             InvalidParameters => ImageError::InvalidParameters,
-//         }
-//     }
-// }
 
 impl From<resize::ImageBufferError> for ImageError {
     fn from(err: resize::ImageBufferError) -> ImageError {
@@ -82,45 +61,12 @@ where
 
     let decoder = spng::Decoder::new(buffer.as_slice());
     let (info, mut reader) = decoder.read_info()?;
-    // let channel_type = if (info.bit_depth as usize) > 8 {
-    //     ChannelType::U16
-    // } else {
-    //     ChannelType::U8
-    // };
-    // let pixel_format = PixelFormat::Rgba8UnormSrgb;
     if info.color_type != spng::ColorType::RGBA || (info.bit_depth as usize) < 8 {
-        // let decoder = spng::Decoder::new(buffer.as_slice()).with_output_format(
-        //     if channel_type == ChannelType::U16 {
-        //         spng::Format::Rgba16
-        //     } else {
-        //         spng::Format::Rgba8
-        //     },
-        // );
         let decoder = spng::Decoder::new(buffer.as_slice()).with_output_format(spng::Format::Rgba8);
         let (_, new_reader) = decoder.read_info()?;
         reader = new_reader;
     }
 
-    // let color_format = match info.color_type {
-    //     Grayscale => ColorFormat::L,
-    //     GrayscaleAlpha => ColorFormat::LA,
-    //     Truecolor => ColorFormat::RGB,
-    //     _ => ColorFormat::RGBA,
-    // };
-
-    // let color_space = if reader.raw_context().get_srgb().is_ok() {
-    //     ColorSpace::SRGB
-    // } else {
-    //     ColorSpace::Linear
-    // };
-    // let color_space = ColorSpace::SRGB;
-
-    // let pixel_format = if srgb || reader.raw_context().get_srgb().is_ok() {
-    // let pixel_format = if srgb || reader.raw_context().get_srgb().is_ok() {
-    //     PixelFormat::Rgba8UnormSrgb
-    // } else {
-    //     PixelFormat::Rgba8Unorm
-    // };
     let pixel_format = match color_space {
         Some(ColorSpace::Linear) => PixelFormat::Rgba8Unorm,
         Some(ColorSpace::Srgb) | None => PixelFormat::Rgba8UnormSrgb,
@@ -129,14 +75,6 @@ where
     let mut data = Vec::<u8>::with_capacity(reader.output_buffer_size());
     unsafe { data.set_len(reader.output_buffer_size()) };
     reader.next_frame(&mut data)?;
-    // use spng::ColorType::*;
-    // let input_info = InputImageInfo {
-    //     width: info.width as usize,
-    //     height: info.height as usize,
-    //     color_format,
-    //     channel_type,
-    //     color_space,
-    // };
     let input_info = InputImageInfo {
         width: info.width as usize,
         height: info.height as usize,
@@ -145,130 +83,6 @@ where
 
     Ok((input_info, data))
 }
-
-// // fn internal_resize_rgba<Format, T>(
-// fn internal_resize_rgba<T: resize::px::f::ToFloat>(
-//     src_width: usize,
-//     src_height: usize,
-//     dst_width: usize,
-//     dst_height: usize,
-//     format: resize::formats::Rgba<T, T>,
-//     filter: ResizeFilter,
-//     src: &[u8],
-// ) -> Result<Vec<u8>> /*where Format: resize::formats::Rgba<T, T>*/ {
-//     let dst_len = dst_width * dst_height * 4;
-//     let mut dst = Vec::<T>::with_capacity(dst_len);
-//     resize::new(
-//         src_width,
-//         src_height,
-//         dst_width,
-//         dst_height,
-//         format,
-//         filter.into(),
-//     )?;
-//         // .resize(src.as_rgba(), dst)?,
-//     Ok(dst)
-// }
-
-// pub fn resize_rgba(
-//     src_width: usize,
-//     src_height: usize,
-//     dst_width: usize,
-//     dst_height: usize,
-//     bit_depth: ChannelType,
-//     filter: ResizeFilter,
-//     src: &[u8],
-// ) -> Result<Vec<u8>> {
-//     let dst_len = dst_width * dst_height * 4 * bit_depth.byte_len();
-//     let mut dst = Vec::<u8>::with_capacity(dst_len);
-//     unsafe { dst.set_len(dst_len) };
-//     use resize::Pixel::*;
-//     use ChannelType::*;
-//     match bit_depth {
-//         Eight => resize::new(
-//             src_width,
-//             src_height,
-//             dst_width,
-//             dst_height,
-//             RGBA8,
-//             filter.into(),
-//         )?
-//         .resize(src.as_rgba(), dst.as_rgba_mut())?,
-//         Sixteen => resize::new(
-//             src_width,
-//             src_height,
-//             dst_width,
-//             dst_height,
-//             RGBA16,
-//             filter.into(),
-//         )?
-//         .resize(
-//             // src.as_rgba().into() as &[rgb::RGBA16],
-//             // src.as_rgba_mut().into() as &mut [rgb::RGBA16],
-//             unsafe { slice::from_raw_parts(src.as_ptr() as *const u16, src.len() / 2).as_rgba() },
-//             unsafe {
-//                 slice::from_raw_parts_mut(dst.as_mut_ptr() as *mut u16, dst.len() / 2).as_rgba_mut()
-//             },
-//         )?,
-//     }
-//     Ok(dst)
-// }
-
-/*
-pub fn resize_rgba(
-    src_width: usize,
-    src_height: usize,
-    dst_width: usize,
-    dst_height: usize,
-    channel_type: ChannelType,
-    filter: ResizeFilter,
-    src: &[u8],
-    dst: &mut [u8],
-) -> Result<()> {
-    use resize::Pixel::*;
-    use ChannelType::*;
-    match channel_type {
-        U8 => resize::new(
-            src_width,
-            src_height,
-            dst_width,
-            dst_height,
-            RGBA8,
-            filter.into(),
-        )?
-        .resize(src.as_rgba(), dst.as_rgba_mut())?,
-        U16 => resize::new(
-            src_width,
-            src_height,
-            dst_width,
-            dst_height,
-            RGBA16,
-            filter.into(),
-        )?
-        .resize(
-            unsafe { slice::from_raw_parts(src.as_ptr() as *const u16, src.len() / 2).as_rgba() },
-            unsafe {
-                slice::from_raw_parts_mut(dst.as_mut_ptr() as *mut u16, dst.len() / 2).as_rgba_mut()
-            },
-        )?,
-        F32 => resize::new(
-            src_width,
-            src_height,
-            dst_width,
-            dst_height,
-            RGBAF32,
-            filter.into(),
-        )?
-        .resize(
-            unsafe { slice::from_raw_parts(src.as_ptr() as *const f32, src.len() / 4).as_rgba() },
-            unsafe {
-                slice::from_raw_parts_mut(dst.as_mut_ptr() as *mut f32, dst.len() / 4).as_rgba_mut()
-            },
-        )?,
-    }
-    Ok(())
-}
-*/
 
 pub fn resize_rgba8(
     src_width: usize,
@@ -291,21 +105,13 @@ pub fn resize_rgba8(
         dst_buffer,
         resize::PixelType::U8x4,
     )?;
-    resize::Resizer::new(filter.into()).resize(&src, &mut dst).unwrap();
+    resize::Resizer::new(filter.into())
+        .resize(&src, &mut dst)
+        .unwrap();
     Ok(())
 }
 
 /*
-
-pub fn decode<Bytes: AsRef<[u8]>>(input: Bytes) -> Result<Bitmap<RGBA<u8>>> {
-    Ok(lodepng::decode32(input)?)
-}
-
-// pub enum PixelFormat<ComponentType> {
-//     RGB(ComponentType),
-//     RGBA(ComponentType),
-// }
-
 fn extend_raw<PixelType: rgb::Pod>(
     src: &[PixelType],
     dst: &mut [PixelType],
@@ -427,9 +233,6 @@ pub fn extend<PixelType: rgb::Pod>(
 }
 */
 
-// fn calc_num_mipmap_levels(width: usize, height: usize, depth: usize) -> usize {
-//     1 + (cmp::max(width, cmp::max(height, depth)) as f32).log2() as usize
-// }
 fn calc_num_mipmap_levels(dimensions: Dimensions) -> usize {
     let (width, height, depth) = dimensions.to_tuple(1);
     1 + (cmp::max(width, cmp::max(height, depth)) as f32).log2() as usize

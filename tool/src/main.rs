@@ -28,7 +28,7 @@ struct Options {
     #[clap(name = "INPUT", parse(from_os_str))]
     input: Option<PathBuf>,
     /// Explicitly set color space of input data
-    #[clap(short='c', long, arg_enum)]
+    #[clap(short = 'c', long, arg_enum)]
     input_color_space: Option<ColorSpace>,
     /// Ouput file (write to standard output if omitted)
     #[clap(short, long, parse(from_os_str))]
@@ -73,7 +73,10 @@ fn main() -> Result<()> {
     let options: Options = Options::parse();
 
     if let Some(jobs) = options.jobs {
-        rayon::ThreadPoolBuilder::new().num_threads(jobs).build_global().unwrap();
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(jobs)
+            .build_global()
+            .unwrap();
     }
 
     let (image_info, mut input_image) = if let Some(input) = options.input {
@@ -167,14 +170,7 @@ fn main() -> Result<()> {
         Some(level_data.len()),
     );
 
-    let mut encoder = create_encoder(
-        options.format,
-        image_info.pixel_format,
-        // image_info.color_format,
-        // image_info.channel_type,
-        // image_info.color_space,
-        options.quality,
-    )?;
+    let mut encoder = create_encoder(options.format, image_info.pixel_format, options.quality)?;
 
     for level in 0..level_data.len() {
         let dim = level_data.dimensions(level);

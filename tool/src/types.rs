@@ -1,5 +1,4 @@
 use clap::{ArgEnum, PossibleValue};
-// use resize;
 use fast_image_resize as resize;
 use std::error;
 use std::fmt;
@@ -119,6 +118,24 @@ pub enum PixelFormat {
     // /// 128-bit RGB+A. 12x12 block size (0.89 bit/px). High-dynamic range.
     // Astc12x12Hdr,
 
+    // Block Compression (S3TC, BCn, DXTn)
+    // /// 8-bit RGB, 64-bit 4x4 block (2-bit color / 4 opaque colors), also known as DXT1
+    // Bc1,
+    // /// 8-bit RGB, 64-bit 4x4 block (2-bit color / 3 opaque colors + 1 punch-thorugh alpha), also known as DXT1
+    // Bc1Alpha,
+    // /// 8-bit RGBA, 128-bit 4x4 block (2-bit color + 4-bit direct alpha -> sharp alpha), also known as DXT2 & DXT3
+    // Bc2,
+    // /// 8-bit RGBA, 128-bit 4x4 block (2-bit color + 3-bit interpolated alpha -> gradient alpha), also known as DXT4 & DXT5
+    // Bc3,
+    // /// 8-bit R, 64-bit 4x4 block, also known as 3Dc+ & RGTC1
+    // Bc4
+    // /// 8-bit RG, 128-bit 4x4 block, also known as 3Dc & DXN & RGTC2
+    // Bc5
+    // /// 16-bit float RGB, 128-bit 4x4 block
+    // Bc6H
+    // /// 8-bit RGBA, 128-bit 4x4 block
+    // Bc7
+
     // Ericsson Texture Compression (ETC)
     /// 64-bit RGB. 4x4 block size.
     EtcRgb8,
@@ -143,154 +160,6 @@ pub enum CompressionFormat {
     Etc2,
 }
 
-// 4x4,
-// 5x4,
-// 5x5,
-// 6x5,
-// 6x6,
-// 8x5,
-// 8x6,
-// 8x8,
-// 10x5,
-// 10x6,
-// 10x8,
-// 10x10,
-// 12x10,
-// 12x12,
-
-/*
-// #[derive(ArgEnum, Clone, Copy, Debug, Eq, PartialEq)]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[allow(non_camel_case_types)]
-pub enum CompressionFormat {
-    // Adaptive Scalable Texture Compression (ASTC)
-    /// 128-bit RGB+A, variable block size
-    ASTC { x: u8, y: u8 },
-
-    // Block Compression (S3TC, BCn, DXTn)
-    // /// 8-bit RGB, 64-bit 4x4 block (2-bit color / 4 opaque colors), also known as DXT1
-    // BC1,
-    // /// 8-bit RGB, 64-bit 4x4 block (2-bit color / 3 opaque colors + 1 punch-thorugh alpha), also known as DXT1
-    // BC1_ALPHA,
-    // /// 8-bit RGBA, 128-bit 4x4 block (2-bit color + 4-bit direct alpha -> sharp alpha), also known as DXT2 & DXT3
-    // BC2,
-    // /// 8-bit RGBA, 128-bit 4x4 block (2-bit color + 3-bit interpolated alpha -> gradient alpha), also known as DXT4 & DXT5
-    // BC3,
-
-    // /// 8-bit R, 64-bit 4x4 block, also known as 3Dc+ & RGTC1
-    // BC4
-    // /// 8-bit RG, 128-bit 4x4 block, also known as 3Dc & DXN & RGTC2
-    // BC5
-    // /// 16-bit float RGB, 128-bit 4x4 block
-    // BC6H
-    // /// 8-bit RGBA, 128-bit 4x4 block
-    // BC7
-
-    // Ericsson Texture Compression (ETC)
-    /// 24-bit RGB, 64-bit 4x4 block
-    ETC_RGB,
-
-    // Ericsson Texture Compression 2 (ETC2)
-    /// 24-bit RGB, 64-bit 4x4 block
-    ETC2_RGB,
-    /// 32-bit RGBA, 128-bit 4x4 block
-    ETC2_RGBA,
-}
-
-impl ArgEnum for CompressionFormat {
-    /// All possible argument values, in display order.
-    fn value_variants<'a>() -> &'a [Self] {
-        use CompressionFormat::*;
-        const VALUES: &[CompressionFormat] = &[
-            ASTC { x: 4, y: 4 },
-            ASTC { x: 5, y: 4 },
-            ASTC { x: 5, y: 5 },
-            ASTC { x: 6, y: 5 },
-            ASTC { x: 6, y: 6 },
-            ASTC { x: 8, y: 5 },
-            ASTC { x: 8, y: 6 },
-            ASTC { x: 8, y: 8 },
-            ASTC { x: 10, y: 5 },
-            ASTC { x: 10, y: 6 },
-            ASTC { x: 10, y: 8 },
-            ASTC { x: 10, y: 10 },
-            ASTC { x: 12, y: 10 },
-            ASTC { x: 12, y: 12 },
-            ETC_RGB,
-            ETC2_RGB,
-            ETC2_RGBA,
-        ];
-        VALUES
-    }
-
-    /// The canonical argument value.
-    ///
-    /// The value is `None` for skipped variants.
-    fn to_possible_value<'a>(&self) -> Option<PossibleValue<'a>> {
-        use CompressionFormat::*;
-        match self {
-            ASTC { x: 4, y: 4 } => Some(PossibleValue::new("astc_4x4")),
-            ASTC { x: 5, y: 4 } => Some(PossibleValue::new("astc_5x4")),
-            ASTC { x: 5, y: 5 } => Some(PossibleValue::new("astc_5x5")),
-            ASTC { x: 6, y: 5 } => Some(PossibleValue::new("astc_6x5")),
-            ASTC { x: 6, y: 6 } => Some(PossibleValue::new("astc_6x6")),
-            ASTC { x: 8, y: 5 } => Some(PossibleValue::new("astc_8x5")),
-            ASTC { x: 8, y: 6 } => Some(PossibleValue::new("astc_8x6")),
-            ASTC { x: 8, y: 8 } => Some(PossibleValue::new("astc_8x8")),
-            ASTC { x: 10, y: 5 } => Some(PossibleValue::new("astc_10x5")),
-            ASTC { x: 10, y: 6 } => Some(PossibleValue::new("astc_10x6")),
-            ASTC { x: 10, y: 8 } => Some(PossibleValue::new("astc_10x8")),
-            ASTC { x: 10, y: 10 } => Some(PossibleValue::new("astc_10x10")),
-            ASTC { x: 12, y: 10 } => Some(PossibleValue::new("astc_12x10")),
-            ASTC { x: 12, y: 12 } => Some(PossibleValue::new("astc_12x12")),
-            ETC_RGB => Some(PossibleValue::new("etc_rgb")),
-            ETC2_RGB => Some(PossibleValue::new("etc2_rgb")),
-            ETC2_RGBA => Some(PossibleValue::new("etc2_rgba")),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ColorFormat {
-    L,
-    LA,
-    RGB,
-    RGBA,
-}
-
-#[allow(dead_code)]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ChannelType {
-    U8,
-    U16,
-    F32,
-}
-
-impl ChannelType {
-    pub fn bits(self) -> usize {
-        match self {
-            ChannelType::U8 => 8,
-            ChannelType::U16 => 16,
-            ChannelType::F32 => 32,
-        }
-    }
-
-    pub fn byte_size(self) -> usize {
-        self.bits() / 8
-    }
-}
-
-#[allow(dead_code)]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ColorSpace {
-    /// linear color
-    Linear,
-    /// sRGB
-    SRGB,
-}
-*/
-
 #[derive(ArgEnum, Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ColorSpace {
     /// linear color
@@ -304,9 +173,6 @@ pub struct InputImageInfo {
     pub width: usize,
     pub height: usize,
     pub pixel_format: PixelFormat,
-    // pub color_format: ColorFormat,
-    // pub channel_type: ChannelType,
-    // pub color_space: ColorSpace,
 }
 
 #[allow(dead_code)]
@@ -334,18 +200,6 @@ where
 }
 
 pub type BlockSize = Dimensions<u8>;
-
-// impl CompressionFormat {
-//     pub(crate) fn block_info(self) -> (BlockSize, usize) {
-//         use CompressionFormat::*;
-//         match self {
-//             ASTC { x, y } => (BlockSize::D2(x, y), 16),
-//             ETC_RGB => (BlockSize::D2(4, 4), 8),
-//             ETC2_RGB => (BlockSize::D2(4, 4), 8),
-//             ETC2_RGBA => (BlockSize::D2(4, 4), 16),
-//         }
-//     }
-// }
 
 impl PixelFormat {
     /// block size, byte size
@@ -402,9 +256,7 @@ impl PixelFormat {
             | Astc10x6Srgb | Astc10x8 | Astc10x8Srgb | Astc10x10 | Astc10x10Srgb | Astc12x10
             | Astc12x10Srgb | Astc12x12 | Astc12x12Srgb => Some(CompressionFormat::Astc),
             EtcRgb8 => Some(CompressionFormat::Etc),
-            Etc2Rgb8 | Etc2Rgb8Srgb | Etc2Rgba8 | Etc2Rgba8Srgb => {
-                Some(CompressionFormat::Etc2)
-            }
+            Etc2Rgb8 | Etc2Rgb8Srgb | Etc2Rgba8 | Etc2Rgba8Srgb => Some(CompressionFormat::Etc2),
             _ => None,
         }
     }
@@ -472,19 +324,6 @@ pub enum ResizeFilter {
     /// Lanczos3 filter (truncated sinc with radius of 3)
     Lanczos3,
 }
-
-// impl Into<resize::Type> for ResizeFilter {
-//     fn into(self) -> resize::Type {
-//         use ResizeFilter::*;
-//         match self {
-//             Point => resize::Type::Point,
-//             Triangle => resize::Type::Triangle,
-//             Catrom => resize::Type::Catrom,
-//             Mitchell => resize::Type::Mitchell,
-//             Lanczos3 => resize::Type::Lanczos3,
-//         }
-//     }
-// }
 
 impl Into<resize::ResizeAlg> for ResizeFilter {
     fn into(self) -> resize::ResizeAlg {
