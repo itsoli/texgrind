@@ -9,12 +9,13 @@ use std::result;
 mod codec;
 mod gl_format;
 mod image;
+mod imageops;
 mod ktx;
 mod types;
 
 use codec::create_encoder;
 use ktx::{write_ktx, DataDescriptor};
-use types::{ColorSpace, Dimensions, PixelFormat, ResizeFilter, Sign};
+use types::{ColorSpace, PixelFormat, ResizeFilter, Sign};
 
 type Result<T> = result::Result<T, Box<dyn error::Error>>;
 
@@ -60,7 +61,7 @@ struct Options {
     verbose: u8,
 }
 
-fn prev_power_of_two(x: usize) -> usize {
+fn prev_power_of_two(x: u32) -> u32 {
     let next = x.next_power_of_two();
     if x == next {
         x
@@ -79,14 +80,14 @@ fn main() -> Result<()> {
             .unwrap();
     }
 
-    let (image_info, mut input_image) = if let Some(input) = options.input {
+    let mut input_image = if let Some(input) = options.input {
         image::decode_rgba8(&mut fs::File::open(input)?, options.input_color_space)
     } else {
         image::decode_rgba8(&mut io::stdin(), options.input_color_space)
     }?;
 
-    let mut width = image_info.width;
-    let mut height = image_info.height;
+    let mut width = input_image.width();
+    let mut height = input_image.height();
 
     if let Some(pot) = options.pot {
         match pot {
@@ -120,72 +121,75 @@ fn main() -> Result<()> {
         }
     }
 
-    let mut level_data = image::MipmapData::uncompressed(
+    if width != input_image.width() || height != input_image.height() {
+        let src_image = if input_image.format().is_srgb() {
+            imageops::convert_srgb8_to_linear8(&input_image)?
+        } else {
+            input_image
+        };
+        input_image = imageops::resize_rgba8(&src_image, width, height, options.filter)?;
+    }
+
+    // let mut level_images_ = image::create_mipmap_images(
+    let mut level_images = image::create_mipmap_images(
+        input_image.format(),
         width,
         height,
-        image_info.pixel_format.byte_size(),
         options.mipmaps.unwrap_or(Some(1)),
-    );
+    )?;
+    // let level_images = &mut level_images_.images;
 
-    if width != image_info.width || height != image_info.height {
-        image::resize_rgba8(
-            image_info.width,
-            image_info.height,
-            width,
-            height,
-            options.filter,
-            &input_image,
-            level_data.mut_slice(0),
-        )?;
-    } else {
-        level_data.mut_slice(0).copy_from_slice(&input_image);
+    let output_srgb = options.format.is_srgb();
+
+    if input_image.format().is_srgb() != output_srgb {
+        if output_srgb {
+            imageops::convert_linear8_to_srgb8_in(&input_image, &mut level_images[0])?;
+        } else {
+            // fixme: just to copy image
+            imageops::convert_srgb8_to_linear8_in(&level_images[0], &mut input_image)?;
+        }
     }
-
-    // free input image memory
-    // input_image = Vec::new();
 
     // optionally create mipmap chain
-    for level in 1..level_data.len() {
-        let (level_width, level_height, _) = level_data.dimensions(level).to_tuple(0); // fixme
-        image::resize_rgba8(
-            width,
-            height,
-            level_width,
-            level_height,
-            options.filter,
-            &input_image,
-            level_data.mut_slice(level),
-        )?;
+    if level_images.len() > 1 {
+        if input_image.format().is_srgb() {
+            if output_srgb {
+                imageops::convert_srgb8_to_linear8_inplace(&mut input_image)?;
+            } else {
+                imageops::convert_srgb8_to_linear8_in(&level_images[0], &mut input_image)?;
+            }
+        }
+        for level in level_images.iter_mut().skip(1) {
+            imageops::resize_rgba8_in(&input_image, level, options.filter)?;
+        }
+        if output_srgb {
+            for level in level_images.iter_mut().skip(1) {
+                imageops::convert_linear8_to_srgb8_inplace(level)?;
+            }
+        }
     }
 
-    input_image = Vec::new();
-    input_image.clear();
+    // let mut compressed_images_ =
+    let mut compressed_images =
+        image::create_mipmap_images(options.format, width, height, Some(level_images.len()))?;
+    // let compressed_images = &mut compressed_images_.images;
 
-    let (block_size, block_bytes) = options.format.describe();
+    let mut encoder = create_encoder(options.format, level_images[0].format(), options.quality)?;
 
-    let mut compressed = image::MipmapData::new(
-        Dimensions::D2(width, height),
-        block_size,
-        block_bytes,
-        Some(level_data.len()),
-    );
-
-    let mut encoder = create_encoder(options.format, image_info.pixel_format, options.quality)?;
-
-    for level in 0..level_data.len() {
-        let dim = level_data.dimensions(level);
-        encoder.encode_image(dim, level_data.slice(level), compressed.mut_slice(level))?;
+    for (level, compressed) in level_images.into_iter().zip(compressed_images.iter_mut()) {
+        encoder.encode_image(level.dimensions(), level.as_slice(), compressed.as_mut_slice())?;
     }
 
     let desc = DataDescriptor {
         format: options.format,
         width: width,
         height: height,
-        levels: compressed.len(),
+        levels: compressed_images.len() as u32,
         yflipped: options.yflip,
         ..DataDescriptor::default()
     };
-    let output_buffer = write_ktx(&desc, &compressed.create_slices())?;
+    let compressed_slices = compressed_images.iter().map(|x| x.as_slice()).collect::<Vec<&[u8]>>();
+    let output_buffer = write_ktx(&desc, compressed_slices.as_slice())?;
 
     if let Some(output) = options.output {
         std::fs::write(output, output_buffer)?;

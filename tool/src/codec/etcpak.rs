@@ -140,7 +140,7 @@ impl Encoder for EtcEncoder {
         dst: &mut [u8],
     ) -> result::Result<(), CodecError> {
         let (width, height) = match dim {
-            Dimensions::D2(x, y) => Ok((x, y)),
+            Dimensions::D2(x, y) => Ok((x as usize, y as usize)),
             _ => Err(CodecError::Specific(format!("ETC supports only 2d"))),
         }?;
 

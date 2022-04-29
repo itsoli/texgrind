@@ -22,9 +22,9 @@ const KTX_ENDIANESS: u32 = 0x04030201;
 const KTX_ALIGNMENT: usize = 4;
 
 // OpenGL 4.5 guaranteed minimum limits
-const GL_MAX_TEXTURE_SIZE: usize = 16384;
-const GL_MAX_3D_TEXTURE_SIZE: usize = 2048;
-const GL_MAX_ARRAY_TEXTURE_LAYERS: usize = 2048;
+const GL_MAX_TEXTURE_SIZE: u32 = 16384;
+const GL_MAX_3D_TEXTURE_SIZE: u32 = 2048;
+const GL_MAX_ARRAY_TEXTURE_LAYERS: u32 = 2048;
 
 #[derive(Debug)]
 pub enum KtxError {
@@ -60,25 +60,25 @@ pub struct DataDescriptor {
     /// The format of the image data.
     pub format: PixelFormat,
     /// The width of the texture image for level 0, in pixels.
-    pub width: usize,
+    pub width: u32,
     /// The height of the texture image for level 0, in pixels.
     /// For 1D textures this must be 0.
-    pub height: usize,
+    pub height: u32,
     /// The depth of the texture image for level 0, in pixels.
     /// For 2D and cube textures this must be 0.
-    pub depth: usize,
+    pub depth: u32,
     /// The number of mipmap levels.
     /// This must equal 1 for non-mipmapped textures. For mipmapped textures, it equals the number
     /// of mipmaps. Mipmaps are stored in order from largest size to smallest size.
     /// The first mipmap level is always level 0.
-    pub levels: usize,
+    pub levels: u32,
     /// Specifies the number of array elements.
     /// If the texture is not an array texture, this must equal 0.
-    pub layers: usize,
+    pub layers: u32,
     /// Specifies the number of cubemap faces.
     /// For cubemaps and cubemap arrays this should be 6. For non cubemaps this should be 1.
     /// Cube map faces are stored in the order: +X, -X, +Y, -Y, +Z, -Z.
-    pub faces: usize,
+    pub faces: u32,
     /// Specifies wheather the image data is y flipped.
     pub yflipped: bool,
 }
@@ -179,7 +179,7 @@ pub fn write_ktx(desc: &DataDescriptor, data: &[&[u8]]) -> Result<Vec<u8>> {
     let layers = std::cmp::max(1, desc.layers);
     let expected_input_len = desc.levels * layers * desc.faces;
 
-    if data.len() != expected_input_len {
+    if data.len() != expected_input_len as usize {
         return Err(KtxError::InvalidInputLength);
     }
 
@@ -213,12 +213,12 @@ pub fn write_ktx(desc: &DataDescriptor, data: &[&[u8]]) -> Result<Vec<u8>> {
         .write_u32(gl.gl_format) // glFormat
         .write_u32(gl.gl_internal_format) // glInternalFormat
         .write_u32(gl.gl_base_internal_format) // glBaseInternalFormat
-        .write_u32(desc.width as u32) // pixelWidth
-        .write_u32(desc.height as u32) // pixelHeight
-        .write_u32(desc.depth as u32) // pixelDepth
-        .write_u32(desc.layers as u32) // numberOfArrayElements
-        .write_u32(desc.faces as u32) // num    berOfFaces
-        .write_u32(desc.levels as u32) // numberOfMipmapLevels
+        .write_u32(desc.width) // pixelWidth
+        .write_u32(desc.height) // pixelHeight
+        .write_u32(desc.depth) // pixelDepth
+        .write_u32(desc.layers) // numberOfArrayElements
+        .write_u32(desc.faces) // num    berOfFaces
+        .write_u32(desc.levels) // numberOfMipmapLevels
         .write_u32(key_value_data_len as u32); // bytesOfKeyValueData
 
     // key value data

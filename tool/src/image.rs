@@ -1,4 +1,3 @@
-use core::num::NonZeroU32;
 use fast_image_resize as resize;
 use spng;
 use std::cmp;
@@ -7,7 +6,7 @@ use std::fmt;
 use std::io;
 use std::result;
 
-use crate::types::{BlockSize, ColorSpace, Dimensions, InputImageInfo, PixelFormat, ResizeFilter};
+use crate::types::{ColorSpace, Dimensions, PixelFormat};
 
 #[derive(Debug)]
 pub enum ImageError {
@@ -49,10 +48,128 @@ impl From<resize::ImageBufferError> for ImageError {
 
 pub type Result<T> = result::Result<T, ImageError>;
 
-pub fn decode_rgba8<R>(
-    read: &mut R,
+enum ImageData<'a> {
+    Borrowed(&'a mut [u8]),
+    Owned(Vec<u8>),
+}
+
+impl<'a> ImageData<'a> {
+    pub fn as_slice(&self) -> &[u8] {
+        match self {
+            Self::Borrowed(slice) => slice,
+            Self::Owned(vec) => vec.as_slice(),
+        }
+    }
+    pub fn as_mut_slice(&mut self) -> &mut [u8] {
+        match self {
+            Self::Borrowed(slice) => slice,
+            Self::Owned(vec) => vec.as_mut_slice(),
+        }
+    }
+}
+
+pub struct Image<'a> {
+    format: PixelFormat,
+    width: u32,
+    height: u32,
+    data: ImageData<'a>,
+}
+
+impl<'a> Image<'a> {
+    pub fn data_len(format: PixelFormat, width: u32, height: u32) -> usize {
+        let (block_size, byte_len) = format.describe();
+        let (block_x, block_y, _) = into_u32(block_size.to_tuple(1));
+        let block_count_x = (width + block_x - 1) / block_x;
+        let block_count_y = (height + block_y - 1) / block_y;
+        byte_len * (block_count_x * block_count_y) as usize
+    }
+
+    pub fn new(format: PixelFormat, width: u32, height: u32) -> Self {
+        let len = Self::data_len(format, width, height);
+        let mut buffer = Vec::<u8>::with_capacity(len);
+        unsafe {
+            buffer.set_len(len);
+        }
+        Self {
+            format,
+            width,
+            height,
+            data: ImageData::Owned(buffer),
+        }
+    }
+
+    pub(self) fn from_slice_unchecked(
+        slice: &'a mut [u8],
+        format: PixelFormat,
+        width: u32,
+        height: u32,
+    ) -> Self {
+        Self {
+            format,
+            width,
+            height,
+            data: ImageData::Borrowed(slice),
+        }
+    }
+
+    pub fn from_slice(
+        slice: &'a mut [u8],
+        format: PixelFormat,
+        width: u32,
+        height: u32,
+    ) -> Result<Self> {
+        if slice.len() != Self::data_len(format, width, height) {
+            panic!("invalid slice len"); // todo
+        }
+        Ok(Self::from_slice_unchecked(slice, format, width, height))
+    }
+
+    // todo: visibility imageops only, result
+    pub(in crate) fn set_format(&mut self, nformat: PixelFormat) -> Result<()> {
+        if self.format.byte_size() != nformat.byte_size()
+            || self.format.block_size() == nformat.block_size()
+        {
+            panic!("incompatible format");
+        }
+
+        self.format = nformat;
+
+        Ok(())
+    }
+
+    pub fn format(&self) -> PixelFormat {
+        self.format
+    }
+
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    pub fn dimensions(&self) -> Dimensions {
+        Dimensions::D2(self.width, self.height)
+    }
+
+    pub fn byte_len(&self) -> usize {
+        self.data.as_slice().len()
+    }
+
+    pub fn as_slice(&self) -> &[u8] {
+        self.data.as_slice()
+    }
+
+    pub fn as_mut_slice(&mut self) -> &mut [u8] {
+        self.data.as_mut_slice()
+    }
+}
+
+pub fn decode_rgba8<'a, 'b, R>(
+    read: &'a mut R,
     color_space: Option<ColorSpace>,
-) -> Result<(InputImageInfo, Vec<u8>)>
+) -> Result<Image<'b>>
 where
     R: io::Read,
 {
@@ -61,7 +178,7 @@ where
 
     let decoder = spng::Decoder::new(buffer.as_slice());
     let (info, mut reader) = decoder.read_info()?;
-    if info.color_type != spng::ColorType::RGBA || (info.bit_depth as usize) < 8 {
+    if info.color_type != spng::ColorType::RGBA || info.bit_depth != spng::BitDepth::Eight {
         let decoder = spng::Decoder::new(buffer.as_slice()).with_output_format(spng::Format::Rgba8);
         let (_, new_reader) = decoder.read_info()?;
         reader = new_reader;
@@ -72,166 +189,12 @@ where
         Some(ColorSpace::Srgb) | None => PixelFormat::Rgba8UnormSrgb,
     };
 
-    let mut data = Vec::<u8>::with_capacity(reader.output_buffer_size());
-    unsafe { data.set_len(reader.output_buffer_size()) };
-    reader.next_frame(&mut data)?;
-    let input_info = InputImageInfo {
-        width: info.width as usize,
-        height: info.height as usize,
-        pixel_format,
-    };
+    let mut output = Image::new(pixel_format, info.width, info.height);
+    // assert!(output.byte_len() == info.buffer_size);
+    reader.next_frame(output.as_mut_slice())?;
 
-    Ok((input_info, data))
+    Ok(output)
 }
-
-pub fn resize_rgba8(
-    src_width: usize,
-    src_height: usize,
-    dst_width: usize,
-    dst_height: usize,
-    filter: ResizeFilter,
-    src_buffer: &[u8],
-    dst_buffer: &mut [u8],
-) -> Result<()> {
-    let src = resize::ImageView::from_buffer(
-        NonZeroU32::new(src_width as u32).unwrap(),
-        NonZeroU32::new(src_height as u32).unwrap(),
-        src_buffer,
-        resize::PixelType::U8x4,
-    )?;
-    let mut dst = resize::ImageViewMut::from_buffer(
-        NonZeroU32::new(dst_width as u32).unwrap(),
-        NonZeroU32::new(dst_height as u32).unwrap(),
-        dst_buffer,
-        resize::PixelType::U8x4,
-    )?;
-    resize::Resizer::new(filter.into())
-        .resize(&src, &mut dst)
-        .unwrap();
-    Ok(())
-}
-
-/*
-fn extend_raw<PixelType: rgb::Pod>(
-    src: &[PixelType],
-    dst: &mut [PixelType],
-    width: usize,
-    height: usize,
-    top: usize,
-    left: usize,
-    bottom: usize,
-    right: usize,
-    background: PixelType,
-) -> Result<()> {
-    if src.len() < width * height * mem::size_of::<PixelType>() {
-        return Err(ImageError::InvalidSourceBufferSize);
-    }
-
-    let dst_width = left + width + right;
-    let dst_height = top + height + bottom;
-
-    if dst.len() < dst_width * dst_height * mem::size_of::<PixelType>() {
-        return Err(ImageError::InvalidDestinationBufferSize);
-    }
-
-    let right_x = left + width;
-    let bottom_y = top + height;
-
-    // copy src image into dst
-    for y in 0..height {
-        for x in 0..width {
-            dst[(y + top) * dst_width + x + left] = src[y * width + x];
-        }
-    }
-
-    // extend top
-    for y in 0..top {
-        for x in 0..dst_width {
-            dst[y * dst_width + x] = background;
-        }
-    }
-
-    // extend left
-    if left > 0 {
-        for y in top..bottom_y {
-            for x in 0..left {
-                dst[y * dst_width + x] = background;
-            }
-        }
-    }
-
-    // extend right
-    if right > 0 {
-        for y in top..bottom_y {
-            for x in right_x..dst_width {
-                dst[y * dst_width + x] = background;
-            }
-        }
-    }
-
-    // extend bottom
-    for y in bottom_y..dst_height {
-        for x in 0..dst_width {
-            dst[y * dst_width + x] = background;
-        }
-    }
-
-    Ok(())
-}
-
-// #[derive(Default, Builder, Debug)]
-// #[builder(setter(into))]
-// pub struct Extend<PixelType: rgb::Pod> {
-//     top: usize,
-//     left: usize,
-//     bottom: usize,
-//     right: usize,
-//     background: PixelType,
-// }
-
-// pub fn extend<PixelType: rgb::Pod>(
-//     input: Bitmap<PixelType>,
-//     options: &Extend<PixelType>,
-// ) -> Result<Bitmap<PixelType>> {
-//     if options.top == 0 && options.left == 0 && options.bottom == 0 && options.right == 0 {
-//         return Ok(input);
-//     }
-
-//     let width = input.width + options.left + options.right;
-//     let height = input.height + options.top + options.bottom;
-
-//     let raw = vec![0u8; width*height*3];
-
-//     PixelType::n
-// }
-
-pub fn extend<PixelType: rgb::Pod>(
-    input: Bitmap<PixelType>,
-    top: usize,
-    left: usize,
-    bottom: usize,
-    right: usize,
-    background: PixelType,
-) -> Result<Bitmap<PixelType>> {
-    let output_width = left + input.width + right;
-    let output_height = top + input.height + bottom;
-
-    let mut output_buffer = vec![PixelType::zeroed(); output_width * output_height];
-    extend_raw(
-        input.buffer.as_slice(),
-        output_buffer.as_mut_slice(),
-        input.width,
-        input.height,
-        top,
-        left,
-        bottom,
-        right,
-        background,
-    )?;
-
-    Ok(Bitmap::<PixelType> { buffer: output_buffer, width: output_width, height: output_height })
-}
-*/
 
 fn calc_num_mipmap_levels(dimensions: Dimensions) -> usize {
     let (width, height, depth) = dimensions.to_tuple(1);
@@ -273,10 +236,193 @@ fn mipmap_levels(width: usize, height: usize, depth: usize) -> MipmapLevel {
 }
 */
 
-fn into_usize((x, y, z): (u8, u8, u8)) -> (usize, usize, usize) {
-    (x as usize, y as usize, z as usize)
+/*
+struct MipmapLevel(u32, u32, u32);
+
+impl Iterator for MipmapLevel {
+    type Item = (u32, u32, u32);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.0 == 0 && self.0 == 0 && self.0 == 0 {
+            return None;
+        }
+
+        let ret = (
+            cmp::max(1, self.0),
+            cmp::max(1, self.1),
+            cmp::max(1, self.2),
+        );
+
+        self.0 /= 2;
+        self.1 /= 2;
+        self.2 /= 2;
+
+        Some(ret)
+    }
 }
 
+fn mipmap_levels(width: u32, height: u32, depth: u32) -> MipmapLevel {
+    MipmapLevel(width, height, depth)
+}
+*/
+
+// fn into_usize((x, y, z): (u8, u8, u8)) -> (usize, usize, usize) {
+//     (x as usize, y as usize, z as usize)
+// }
+
+fn into_u32((x, y, z): (u8, u8, u8)) -> (u32, u32, u32) {
+    (x as u32, y as u32, z as u32)
+}
+
+// pub struct MipmapImages<'a>(Vec<u8>, pub Vec<Image<'a>>);
+// pub type Mips<'a> = (Vec<u8>, Vec<Image<'a>>);
+// pub struct MipmapImages<'a>{
+//     buffer: Vec<u8>,
+//     pub images: Vec<Image<'a>>,
+// }
+
+// fn mkimages<'a>(format: PixelFormat, levels: &[(u32, u32, usize)], slice: &'a mut [u8]) -> Vec::<Image<'a>> {
+// fn mkimages<'a, 'b>(format: PixelFormat, levels: &[(u32, u32, usize)], slice: &'a mut [u8]) -> Vec::<Image<'b>> {
+//     let mut slice2 = slice;
+//     let mut images = Vec::<Image>::with_capacity(levels.len());
+//     {
+//         // let mut slice = buffer.as_mut_slice();
+//         // let b: &mut Vec::<u8> = buffer.borrow_mut();
+//         // let mut slice = b.as_mut_slice();
+//         // let mut slice = buffer.as_mut_slice();
+//         for (width, height, len) in levels.into_iter() {
+//             let (left, right) = slice2.split_at_mut(*len);
+//             slice2 = right;
+//             images.push(Image::from_slice_unchecked(left, format, *width, *height));
+//         }
+//     }
+//     images
+// }
+
+pub fn create_mipmap_images<'a>(
+    format: PixelFormat,
+    width: u32,
+    height: u32,
+    num_levels: Option<usize>,
+) -> Result<Vec<Image<'a>>> {
+    let dimensions = Dimensions::D2(width, height);
+    let (width, height, depth) = dimensions.to_tuple(0);
+    // let (block_size, _block_byte_len) = format.describe();
+    let block_size = format.block_size();
+    let (_block_x, block_y, block_z) = into_u32(block_size.to_tuple(0));
+
+    if depth > 0 || block_z > 0 || height == 0 || block_y == 0 {
+        panic!("only 2d images supported")
+    }
+
+    let max_levels = calc_num_mipmap_levels(dimensions);
+    let num_levels = num_levels.map_or(max_levels, |num_levels| cmp::min(num_levels, max_levels));
+
+    let (mut w, mut h) = (width, height);
+
+    let images = (0..num_levels)
+        .map(|_| {
+            let width = cmp::max(1, w);
+            let height = cmp::max(1, h);
+
+            w /= 2;
+            h /= 2;
+
+            Image::new(format, width, height)
+        })
+        .collect();
+
+    Ok(images)
+}
+
+/*
+pub fn create_mipmap_images<'a>(
+    format: PixelFormat,
+    width: u32,
+    height: u32,
+    num_levels: Option<usize>,
+// ) -> Result<(Vec<u8>, Vec<Image<'a>>)> {
+) -> Result<MipmapImages<'a>> {
+    let dimensions = Dimensions::D2(width, height);
+    let (width, height, depth) = dimensions.to_tuple(0);
+    let (block_size, block_byte_len) = format.describe();
+    let (block_x, block_y, block_z) = into_u32(block_size.to_tuple(0));
+
+    if depth > 0 || block_z > 0 || height == 0 || block_y == 0 {
+        panic!("only 2d images supported")
+    }
+
+    let max_levels = calc_num_mipmap_levels(dimensions);
+    let num_levels = num_levels.map_or(max_levels, |num_levels| cmp::min(num_levels, max_levels));
+
+    let mut total_byte_len = 0;
+    let (mut w, mut h) = (width, height);
+
+    let levels = (0..num_levels)
+        .map(|_| {
+            let width = cmp::max(1, w);
+            let height = cmp::max(1, h);
+            let block_count_x = (width + block_x - 1) / block_x;
+            let block_count_y = (height + block_y - 1) / block_y;
+            let len = (block_count_x * block_count_y) as usize * block_byte_len;
+
+            total_byte_len += len;
+
+            w /= 2;
+            h /= 2;
+
+            (width, height, len)
+        })
+        .collect::<Vec<(u32, u32, usize)>>();
+
+    let mut buffer = Vec::<u8>::with_capacity(total_byte_len);
+    unsafe {
+        buffer.set_len(total_byte_len);
+    }
+
+    // let images = {
+    //     // let b = &mut buffer;
+    //     // let mut slice = b.as_mut_slice();
+    //     let mut slice: &mut [u8] = buffer.borrow_mut().as_mut_slice();
+    //     levels.into_iter().map(|(width, height, len)| {
+    //         // let slice_ = slice.borrow_mut();
+    //         // let slice_ = slice;
+    //         // let (left, right) = slice_.split_at_mut(len);
+    //         let (left, right) = {slice.borrow_mut()}.split_at_mut(len);
+    //         slice = right;
+    //         Image::from_slice_unchecked(left, format, width, height)
+    //     }).collect()
+    // };
+
+    // let mut images = Vec::<Image>::with_capacity(levels.len());
+    // {
+    //     // let mut slice = buffer.as_mut_slice();
+    //     // let b: &mut Vec::<u8> = buffer.borrow_mut();
+    //     // let mut slice = b.as_mut_slice();
+    //     let mut slice = buffer.as_mut_slice();
+    //     for (width, height, len) in levels.into_iter() {
+    //         let (left, right) = slice.split_at_mut(len);
+    //         slice = right;
+    //         images.push(Image::from_slice_unchecked(left, format, width, height));
+    //     }
+    // }
+
+    let images = mkimages(format, levels.as_slice(), buffer.as_mut_slice());
+
+    // let mut slice = buffer.as_mut_slice();
+    // let images = levels.into_iter().map(|(width, height, len)| {
+    //     let (left, right) = {slice}.split_at_mut(len);
+    //     slice = right;
+    //     Image::from_slice_unchecked(left, format, width, height)
+    // }).collect();
+
+    // Ok((buffer, images))
+    // Ok(Mips(buffer, images))
+    Ok(MipmapImages { buffer, images })
+}
+*/
+
+/*
 struct MipmapLevelInfo {
     width: usize,
     height: usize,
@@ -300,7 +446,7 @@ impl MipmapData {
         num_levels: Option<usize>,
     ) -> Self {
         let (width, height, depth) = dimensions.to_tuple(0);
-        let (block_x, block_y, block_z) = into_usize(block_pixel_size.to_tuple(0));
+        let (block_x, block_y, block_z) = into_u32(block_pixel_size.to_tuple(0));
         if depth > 0 || block_z > 0 || height == 0 || block_y == 0 {
             panic!("only 2d images supported")
         }
@@ -417,3 +563,4 @@ impl MipmapData {
         slices
     }
 }
+*/

@@ -44,6 +44,11 @@ pub(crate) fn create_encoder(
         return Err(CodecError::UnsupportedInputFormat(input_format));
     }
 
+    // todo
+    if input_format.is_srgb() != output_format.is_srgb() {
+        panic!("input and output formats different color space");
+    }
+
     let encoder = match output_format.compression_format() {
         Some(CompressionFormat::Astc) => {
             let (block_size, _) = output_format.describe();

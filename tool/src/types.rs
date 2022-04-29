@@ -168,16 +168,9 @@ pub enum ColorSpace {
     Srgb,
 }
 
-#[derive(Debug)]
-pub struct InputImageInfo {
-    pub width: usize,
-    pub height: usize,
-    pub pixel_format: PixelFormat,
-}
-
 #[allow(dead_code)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Dimensions<T = usize>
+pub enum Dimensions<T = u32>
 where
     T: Copy,
 {
@@ -199,6 +192,7 @@ where
     }
 }
 
+// remove?
 pub type BlockSize = Dimensions<u8>;
 
 impl PixelFormat {
