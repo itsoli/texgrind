@@ -183,8 +183,16 @@ impl<T: Copy> Dimensions<T>
 where
     T: Copy,
 {
-    pub fn to_tuple(&self, undefined: T) -> (T, T, T) {
-        match *self {
+    pub fn len(self) -> u32 {
+        match self {
+            Self::D1(_) => 1,
+            Self::D2(_, _) => 2,
+            Self::D3(_, _, _) => 3,
+        }
+    }
+
+    pub fn to_tuple(self, undefined: T) -> (T, T, T) {
+        match self {
             Self::D1(w) => (w, undefined, undefined),
             Self::D2(w, h) => (w, h, undefined),
             Self::D3(w, h, d) => (w, h, d),
@@ -192,7 +200,32 @@ where
     }
 }
 
-// remove?
+impl Dimensions<u32> {
+    pub(crate) fn width(self) -> u32 {
+        match self {
+            Self::D1(w) => w,
+            Self::D2(w, _) => w,
+            Self::D3(w, _, _) => w,
+        }
+    }
+
+    pub(crate) fn height(self) -> u32 {
+        match self {
+            Self::D1(_) => 1,
+            Self::D2(_, h) => h,
+            Self::D3(_, h, _) => h,
+        }
+    }
+
+    pub(crate) fn depth(self) -> u32 {
+        match self {
+            Self::D1(_) => 1,
+            Self::D2(_, _) => 1,
+            Self::D3(_, _, d) => d,
+        }
+    }
+}
+
 pub type BlockSize = Dimensions<u8>;
 
 impl PixelFormat {
@@ -221,11 +254,37 @@ impl PixelFormat {
         }
     }
 
+    pub fn base_format(self) -> PixelFormat {
+        use PixelFormat::*;
+        match self {
+            Rgba8UnormSrgb => Rgba8Unorm,
+            Astc4x4Srgb => Astc4x4,
+            Astc5x4Srgb => Astc5x4,
+            Astc5x5Srgb => Astc5x5,
+            Astc6x5Srgb => Astc6x5,
+            Astc6x6Srgb => Astc6x6,
+            Astc8x5Srgb => Astc8x5,
+            Astc8x6Srgb => Astc8x6,
+            Astc8x8Srgb => Astc8x8,
+            Astc10x5Srgb => Astc10x5,
+            Astc10x6Srgb => Astc10x6,
+            Astc10x8Srgb => Astc10x8,
+            Astc10x10Srgb => Astc10x10,
+            Astc12x10Srgb => Astc12x10,
+            Astc12x12Srgb => Astc12x12,
+            Etc2Rgb8Srgb => Etc2Rgb8,
+            Etc2Rgba8Srgb => Etc2Rgba8,
+            _ => self,
+        }
+    }
+
     #[allow(dead_code)]
+    #[inline(always)]
     pub fn block_size(self) -> BlockSize {
         self.describe().0
     }
 
+    #[inline(always)]
     pub fn byte_size(self) -> usize {
         self.describe().1
     }
@@ -255,7 +314,8 @@ impl PixelFormat {
         }
     }
 
-    pub fn is_compessed(self) -> bool {
+    #[inline(always)]
+    pub fn is_compressed(self) -> bool {
         self.compression_format().is_some()
     }
 }

@@ -2,17 +2,76 @@ use core::num::NonZeroU32;
 use fast_image_resize as resize;
 use fast_srgb8;
 
-use crate::image::{Image, Result};
-use crate::types::{PixelFormat, ResizeFilter};
+use crate::image::{Image, ImageError, ImageView, ImageViewMut, Result};
+use crate::types::{Dimensions, PixelFormat, ResizeFilter};
 
-fn ensure_rgba8(format: PixelFormat) -> Result<()> {
+impl From<resize::ImageBufferError> for ImageError {
+    fn from(err: resize::ImageBufferError) -> Self {
+        Self::ImageBufferError(err)
+    }
+}
+
+fn ensure_2d_rgba8(dimensions: Dimensions, format: PixelFormat) -> Result<()> {
+    match dimensions {
+        Dimensions::D2(_, _) => (),
+        _ => panic!("operation not supported for non-2d images"),
+    }
     if format != PixelFormat::Rgba8Unorm && format != PixelFormat::Rgba8UnormSrgb {
         panic!("operation not supported for source pixel format"); // todo: error
     }
     Ok(())
 }
 
-fn resize_rgba8_internal(input: &Image, output: &mut Image, filter: ResizeFilter) -> Result<()> {
+/// copys input into output image provided that dimensions and formats match
+pub fn copy_in(input: &ImageView, output: &mut ImageViewMut) -> Result<()> {
+    if input.format().base_format() != output.format().base_format() {
+        panic!("input image format incompatible with output"); // todo
+    }
+    if input.dimensions() != output.dimensions() {
+        panic!("input image dimensions incompatible with output"); // todo
+    }
+    output.as_mut_slice().copy_from_slice(input.as_slice());
+    output.set_format(input.format())?;
+    Ok(())
+}
+
+pub fn flip_y_rgba8_inplace(input: &mut ImageViewMut) -> Result<()> {
+    ensure_2d_rgba8(input.dimensions(), input.format())?;
+    let row_len = input.width() as usize * input.format().byte_size();
+    let mut lo = 0;
+    let mut hi = input.height() as usize - 1;
+    let slice = input.as_mut_slice();
+    while lo < hi {
+        let mut i = lo * row_len;
+        let mut j = hi * row_len;
+        for _ in 0..row_len {
+            slice.swap(i, j);
+            i += 1;
+            j += 1;
+        }
+        lo += 1;
+        hi -= 1;
+    }
+    // let mut i = 0;
+    // let mut j = (input.height() as usize - 1) * row_len;
+    // let slice = input.as_mut_slice();
+    // while i < j {
+    //     let end = i + row_len;
+    //     while i < end {
+    //         slice.swap(i, j);
+    //         i += 1;
+    //         j += 1;
+    //     }
+    //     j -= row_len * 2;
+    // }
+    Ok(())
+}
+
+fn resize_rgba8_internal(
+    input: &ImageView,
+    output: &mut ImageViewMut,
+    filter: ResizeFilter,
+) -> Result<()> {
     let src = resize::ImageView::from_buffer(
         NonZeroU32::new(input.width()).unwrap(),
         NonZeroU32::new(input.height()).unwrap(),
@@ -32,23 +91,55 @@ fn resize_rgba8_internal(input: &Image, output: &mut Image, filter: ResizeFilter
     Ok(())
 }
 
-pub fn resize_rgba8<'a, 'b>(
-    input: &'a Image,
+pub fn resize_rgba8(
+    input: &ImageView,
     nwidth: u32,
     nheight: u32,
     filter: ResizeFilter,
-) -> Result<Image<'b>> {
-    ensure_rgba8(input.format())?;
-    let mut output = Image::new(input.format(), nwidth, nheight);
-    resize_rgba8_internal(input, &mut output, filter)?;
+) -> Result<Image> {
+    ensure_2d_rgba8(input.dimensions(), input.format())?;
+    let mut output = Image::new_2d(nwidth, nheight, input.format())?;
+    resize_rgba8_internal(input, &mut output.mut_view(), filter)?;
     Ok(output)
 }
 
-pub fn resize_rgba8_in(input: &Image, output: &mut Image, filter: ResizeFilter) -> Result<()> {
-    ensure_rgba8(input.format())?;
-    ensure_rgba8(output.format())?;
+pub fn resize_rgba8_in(
+    input: &ImageView,
+    output: &mut ImageViewMut,
+    filter: ResizeFilter,
+) -> Result<()> {
+    ensure_2d_rgba8(input.dimensions(), input.format())?;
+    ensure_2d_rgba8(output.dimensions(), output.format())?;
     resize_rgba8_internal(input, output, filter)?;
     output.set_format(input.format())?;
+    Ok(())
+}
+
+pub fn multiply_alpha_inplace(input: &mut ImageViewMut) -> Result<()> {
+    ensure_2d_rgba8(input.dimensions(), input.format())?;
+    let mut image = resize::ImageViewMut::from_buffer(
+        NonZeroU32::new(input.width()).unwrap(),
+        NonZeroU32::new(input.height()).unwrap(),
+        input.as_mut_slice(),
+        resize::PixelType::U8x4,
+    )?;
+    let alpha_mul_div = resize::MulDiv::default();
+    // todo: error
+    alpha_mul_div.multiply_alpha_inplace(&mut image).unwrap();
+    Ok(())
+}
+
+pub fn divide_alpha_inplace(input: &mut ImageViewMut) -> Result<()> {
+    ensure_2d_rgba8(input.dimensions(), input.format())?;
+    let mut image = resize::ImageViewMut::from_buffer(
+        NonZeroU32::new(input.width()).unwrap(),
+        NonZeroU32::new(input.height()).unwrap(),
+        input.as_mut_slice(),
+        resize::PixelType::U8x4,
+    )?;
+    let alpha_mul_div = resize::MulDiv::default();
+    // todo: error
+    alpha_mul_div.divide_alpha_inplace(&mut image).unwrap();
     Ok(())
 }
 
@@ -205,17 +296,21 @@ unsafe fn convert_linear8_to_srgb8_internal(len: usize, src: *const u8, dst: *mu
 }
 
 /// converts linear rgba unorm8 to srgb
-pub fn convert_linear8_to_srgb8<'a, 'b>(input: &'a Image) -> Result<Image<'b>> {
-    ensure_rgba8(input.format())?;
-    let mut output = Image::new(PixelFormat::Rgba8UnormSrgb, input.width(), input.height());
+#[allow(dead_code)]
+pub fn convert_linear8_to_srgb8(input: &ImageView) -> Result<Image> {
+    ensure_2d_rgba8(input.dimensions(), input.format())?;
+    let mut output = Image::new_2d(input.width(), input.height(), PixelFormat::Rgba8UnormSrgb)?;
     if input.format() == PixelFormat::Rgba8UnormSrgb {
-        output.as_mut_slice().copy_from_slice(input.as_slice());
+        output
+            .mut_view()
+            .as_mut_slice()
+            .copy_from_slice(input.as_slice());
     } else {
         unsafe {
             convert_linear8_to_srgb8_internal(
                 input.byte_len(),
                 input.as_slice().as_ptr(),
-                output.as_mut_slice().as_mut_ptr(),
+                output.mut_view().as_mut_slice().as_mut_ptr(),
             );
         }
     }
@@ -223,9 +318,9 @@ pub fn convert_linear8_to_srgb8<'a, 'b>(input: &'a Image) -> Result<Image<'b>> {
 }
 
 /// converts linear rgba unorm8 to srgb
-pub fn convert_linear8_to_srgb8_in(input: &Image, output: &mut Image) -> Result<()> {
-    ensure_rgba8(input.format())?;
-    ensure_rgba8(output.format())?;
+pub fn convert_linear8_to_srgb8_in(input: &ImageView, output: &mut ImageViewMut) -> Result<()> {
+    ensure_2d_rgba8(input.dimensions(), input.format())?;
+    ensure_2d_rgba8(output.dimensions(), output.format())?;
     if input.width() != output.width() || input.height() != output.height() {
         panic!("input image dimensions incompatible to output"); // todo
     }
@@ -245,8 +340,8 @@ pub fn convert_linear8_to_srgb8_in(input: &Image, output: &mut Image) -> Result<
 }
 
 /// inplace converts linear rgba unorm8 to srgb
-pub fn convert_linear8_to_srgb8_inplace(input: &mut Image) -> Result<()> {
-    ensure_rgba8(input.format())?;
+pub fn convert_linear8_to_srgb8_inplace(input: &mut ImageViewMut) -> Result<()> {
+    ensure_2d_rgba8(input.dimensions(), input.format())?;
     if input.format() != PixelFormat::Rgba8UnormSrgb {
         unsafe {
             convert_linear8_to_srgb8_internal(
@@ -279,17 +374,20 @@ unsafe fn convert_srgb8_to_linear8_internal(len: usize, src: *const u8, dst: *mu
 }
 
 /// converts srgb to linear rgba unorm8
-pub fn convert_srgb8_to_linear8<'a, 'b>(input: &'a Image) -> Result<Image<'b>> {
-    ensure_rgba8(input.format())?;
-    let mut output = Image::new(PixelFormat::Rgba8Unorm, input.width(), input.height());
+pub fn convert_srgb8_to_linear8(input: &ImageView) -> Result<Image> {
+    ensure_2d_rgba8(input.dimensions(), input.format())?;
+    let mut output = Image::new_2d(input.width(), input.height(), PixelFormat::Rgba8Unorm)?;
     if input.format() == PixelFormat::Rgba8Unorm {
-        output.as_mut_slice().copy_from_slice(input.as_slice());
+        output
+            .mut_view()
+            .as_mut_slice()
+            .copy_from_slice(input.as_slice());
     } else {
         unsafe {
             convert_srgb8_to_linear8_internal(
                 input.byte_len(),
                 input.as_slice().as_ptr(),
-                output.as_mut_slice().as_mut_ptr(),
+                output.mut_view().as_mut_slice().as_mut_ptr(),
             );
         }
     }
@@ -297,9 +395,9 @@ pub fn convert_srgb8_to_linear8<'a, 'b>(input: &'a Image) -> Result<Image<'b>> {
 }
 
 /// converts srgb to linear rgba unorm8
-pub fn convert_srgb8_to_linear8_in(input: &Image, output: &mut Image) -> Result<()> {
-    ensure_rgba8(input.format())?;
-    ensure_rgba8(output.format())?;
+pub fn convert_srgb8_to_linear8_in(input: &ImageView, output: &mut ImageViewMut) -> Result<()> {
+    ensure_2d_rgba8(input.dimensions(), input.format())?;
+    ensure_2d_rgba8(output.dimensions(), output.format())?;
     if input.width() != output.width() || input.height() != output.height() {
         panic!("input image dimensions incompatible to output"); // todo
     }
@@ -319,8 +417,8 @@ pub fn convert_srgb8_to_linear8_in(input: &Image, output: &mut Image) -> Result<
 }
 
 /// inplace converts srgb to linear rgba unorm8
-pub fn convert_srgb8_to_linear8_inplace(input: &mut Image) -> Result<()> {
-    ensure_rgba8(input.format())?;
+pub fn convert_srgb8_to_linear8_inplace(input: &mut ImageViewMut) -> Result<()> {
+    ensure_2d_rgba8(input.dimensions(), input.format())?;
     if input.format() != PixelFormat::Rgba8Unorm {
         unsafe {
             convert_srgb8_to_linear8_internal(

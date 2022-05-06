@@ -40,7 +40,7 @@ pub(crate) fn create_encoder(
     input_format: PixelFormat,
     quality: f32,
 ) -> Result<Box<dyn Encoder>> {
-    if input_format.is_compessed() {
+    if input_format.is_compressed() {
         return Err(CodecError::UnsupportedInputFormat(input_format));
     }
 

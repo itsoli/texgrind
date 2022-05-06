@@ -2,19 +2,20 @@ use clap::{self, Parser};
 use rayon;
 use std::error;
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::PathBuf;
 use std::result;
 
 mod codec;
 mod gl_format;
 mod image;
+mod imageio;
 mod imageops;
 mod ktx;
 mod types;
 
 use codec::create_encoder;
-use ktx::{write_ktx, DataDescriptor};
+use image::{Image, ImageKind, MipOption};
 use types::{ColorSpace, PixelFormat, ResizeFilter, Sign};
 
 type Result<T> = result::Result<T, Box<dyn error::Error>>;
@@ -43,7 +44,7 @@ struct Options {
     filter: ResizeFilter,
     /// Number of mipmap levels to generate
     #[clap(short, long)]
-    mipmaps: Option<Option<usize>>,
+    mipmaps: Option<Option<u32>>,
     /// Ensure image dimensions are a power of two (downscale if necessary)
     #[clap(long, arg_enum, value_name = "+|-")]
     pot: Option<Option<Sign>>,
@@ -81,13 +82,20 @@ fn main() -> Result<()> {
     }
 
     let mut input_image = if let Some(input) = options.input {
-        image::decode_rgba8(&mut fs::File::open(input)?, options.input_color_space)
+        imageio::decode_rgba8(&mut fs::File::open(input)?, options.input_color_space)
     } else {
-        image::decode_rgba8(&mut io::stdin(), options.input_color_space)
+        imageio::decode_rgba8(&mut io::stdin(), options.input_color_space)
     }?;
+
+    if options.yflip {
+        for mut image in input_image.iter_mut() {
+            imageops::flip_y_rgba8_inplace(&mut image)?;
+        }
+    }
 
     let mut width = input_image.width();
     let mut height = input_image.height();
+    let mut premultiplied_alpha = false;
 
     if let Some(pot) = options.pot {
         match pot {
@@ -122,79 +130,89 @@ fn main() -> Result<()> {
     }
 
     if width != input_image.width() || height != input_image.height() {
-        let src_image = if input_image.format().is_srgb() {
-            imageops::convert_srgb8_to_linear8(&input_image)?
+        let mut src_image = if input_image.format().is_srgb() {
+            imageops::convert_srgb8_to_linear8(&input_image.view())?
         } else {
             input_image
         };
-        input_image = imageops::resize_rgba8(&src_image, width, height, options.filter)?;
+        imageops::multiply_alpha_inplace(&mut src_image.mut_view())?;
+        premultiplied_alpha = true;
+        input_image = imageops::resize_rgba8(&src_image.view(), width, height, options.filter)?;
     }
-
-    // let mut level_images_ = image::create_mipmap_images(
-    let mut level_images = image::create_mipmap_images(
-        input_image.format(),
-        width,
-        height,
-        options.mipmaps.unwrap_or(Some(1)),
-    )?;
-    // let level_images = &mut level_images_.images;
 
     let output_srgb = options.format.is_srgb();
 
-    if input_image.format().is_srgb() != output_srgb {
-        if output_srgb {
-            imageops::convert_linear8_to_srgb8_in(&input_image, &mut level_images[0])?;
-        } else {
-            // fixme: just to copy image
-            imageops::convert_srgb8_to_linear8_in(&level_images[0], &mut input_image)?;
-        }
-    }
-
-    // optionally create mipmap chain
-    if level_images.len() > 1 {
-        if input_image.format().is_srgb() {
+    if let Some(mip_count) = options.mipmaps {
+        // create mip chain
+        let mip_option = mip_count.map_or_else(|| MipOption::Full, |max| MipOption::MaxLevel(max));
+        let mut mip_image = Image::new(
+            ImageKind::D2(width, height),
+            input_image.format(),
+            mip_option,
+        )?;
+        if input_image.format().is_srgb() == output_srgb {
+            imageops::copy_in(&input_image.view(), &mut mip_image.mut_view())?;
             if output_srgb {
-                imageops::convert_srgb8_to_linear8_inplace(&mut input_image)?;
-            } else {
-                imageops::convert_srgb8_to_linear8_in(&level_images[0], &mut input_image)?;
+                imageops::convert_srgb8_to_linear8_inplace(&mut input_image.mut_view())?;
             }
+        } else if output_srgb {
+            imageops::convert_linear8_to_srgb8_in(&input_image.view(), &mut mip_image.mut_view())?;
+        } else {
+            imageops::convert_srgb8_to_linear8_in(&input_image.view(), &mut mip_image.mut_view())?;
+            imageops::copy_in(&mip_image.view(), &mut input_image.mut_view())?;
+        };
+        if !premultiplied_alpha {
+            imageops::multiply_alpha_inplace(&mut input_image.mut_view())?;
+            premultiplied_alpha = true;
         }
-        for level in level_images.iter_mut().skip(1) {
-            imageops::resize_rgba8_in(&input_image, level, options.filter)?;
+        for mut image in mip_image.iter_mut().skip(1) {
+            imageops::resize_rgba8_in(&input_image.view(), &mut image, options.filter)?;
+        }
+        if premultiplied_alpha {
+            for mut image in mip_image.iter_mut().skip(1) {
+                imageops::divide_alpha_inplace(&mut image)?;
+            }
         }
         if output_srgb {
-            for level in level_images.iter_mut().skip(1) {
-                imageops::convert_linear8_to_srgb8_inplace(level)?;
+            for mut image in mip_image.iter_mut().skip(1) {
+                imageops::convert_linear8_to_srgb8_inplace(&mut image)?;
+            }
+        }
+        input_image = mip_image;
+    } else {
+        if premultiplied_alpha {
+            for mut image in input_image.iter_mut() {
+                imageops::divide_alpha_inplace(&mut image)?;
+            }
+        }
+        if input_image.format().is_srgb() != output_srgb {
+            if output_srgb {
+                imageops::convert_linear8_to_srgb8_inplace(&mut input_image.mut_view())?;
+            } else {
+                imageops::convert_srgb8_to_linear8_inplace(&mut input_image.mut_view())?;
             }
         }
     }
 
-    // let mut compressed_images_ =
-    let mut compressed_images =
-        image::create_mipmap_images(options.format, width, height, Some(level_images.len()))?;
-    // let compressed_images = &mut compressed_images_.images;
+    let mut output_image = Image::new(
+        ImageKind::D2(width, height),
+        options.format,
+        MipOption::MaxLevel(input_image.mip_level_count()),
+    )?;
 
-    let mut encoder = create_encoder(options.format, level_images[0].format(), options.quality)?;
+    let mut encoder = create_encoder(options.format, input_image.format(), options.quality)?;
 
-    for (level, compressed) in level_images.into_iter().zip(compressed_images.iter_mut()) {
-        encoder.encode_image(level.dimensions(), level.as_slice(), compressed.as_mut_slice())?;
+    for (input, mut output) in input_image.iter().zip(output_image.iter_mut()) {
+        encoder.encode_image(input.dimensions(), input.as_slice(), output.as_mut_slice())?;
     }
 
-    let desc = DataDescriptor {
-        format: options.format,
-        width: width,
-        height: height,
-        levels: compressed_images.len() as u32,
+    let ktx_options = ktx::KtxOptions {
         yflipped: options.yflip,
-        ..DataDescriptor::default()
     };
-    let compressed_slices = compressed_images.iter().map(|x| x.as_slice()).collect::<Vec<&[u8]>>();
-    let output_buffer = write_ktx(&desc, compressed_slices.as_slice())?;
-
     if let Some(output) = options.output {
-        std::fs::write(output, output_buffer)?;
+        ktx::write(&output_image, ktx_options, &mut fs::File::create(output)?)?;
     } else {
-        io::stdout().write_all(output_buffer.as_slice())?;
+        ktx::write(&output_image, ktx_options, &mut io::stdout())?;
     }
 
     Ok(())

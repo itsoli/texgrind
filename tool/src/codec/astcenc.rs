@@ -116,15 +116,6 @@ macro_rules! execute {
     };
 }
 
-// fn channel_type_into_sys(channel_type: ChannelType) -> Option<sys::astcenc_type> {
-//     use ChannelType::*;
-//     match channel_type {
-//         U8 => Some(sys::astcenc_type_ASTCENC_TYPE_U8),
-//         U16 => None,
-//         F32 => Some(sys::astcenc_type_ASTCENC_TYPE_F32),
-//     }
-// }
-
 #[allow(dead_code)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 #[repr(u32)]

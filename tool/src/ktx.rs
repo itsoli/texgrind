@@ -1,11 +1,11 @@
 use crate::gl_format::GLPixelFormat;
-use crate::types::PixelFormat;
+use crate::image::{Image, ImageKind};
 
+use std::cmp;
 use std::error;
 use std::fmt;
-use std::io::Write;
-use std::mem::transmute;
-use std::result;
+use std::io;
+use std::result::Result;
 
 /// identifier + header elements (not including key value meta-data pairs)
 const KTX_HEADER_LENGTH: usize = 12 + 13 * 4;
@@ -33,68 +33,39 @@ pub enum KtxError {
     InvalidDepth,
     InvalidNumberOfMipMapLevels,
     InvalidNumberOfLayers,
-    InvalidNumberOfCubeFaces,
-    InvalidInputLength,
+    IoError(io::Error),
 }
 
 impl error::Error for KtxError {}
 
 impl fmt::Display for KtxError {
-    fn fmt(&self, fmt: &mut fmt::Formatter) -> result::Result<(), fmt::Error> {
+    fn fmt(&self, fmt: &mut fmt::Formatter) -> Result<(), fmt::Error> {
         use self::KtxError::*;
         match self {
             InvalidWidth => write!(fmt, "Invalid width"),
-            InvalidHeight => write!(fmt, "Invalid heigh"),
+            InvalidHeight => write!(fmt, "Invalid height"),
             InvalidDepth => write!(fmt, "Invalid depth"),
             InvalidNumberOfMipMapLevels => write!(fmt, "Invalid number of mipmap levels"),
             InvalidNumberOfLayers => write!(fmt, "Invalid number of layers"),
-            InvalidNumberOfCubeFaces => write!(fmt, "Invalid number of cube faces"),
-            InvalidInputLength => write!(fmt, "Invalid input length"),
+            IoError(err) => write!(fmt, "{}", err),
         }
     }
 }
 
-pub type Result<T> = result::Result<T, KtxError>;
+impl From<io::Error> for KtxError {
+    fn from(err: io::Error) -> Self {
+        Self::IoError(err)
+    }
+}
 
-pub struct DataDescriptor {
-    /// The format of the image data.
-    pub format: PixelFormat,
-    /// The width of the texture image for level 0, in pixels.
-    pub width: u32,
-    /// The height of the texture image for level 0, in pixels.
-    /// For 1D textures this must be 0.
-    pub height: u32,
-    /// The depth of the texture image for level 0, in pixels.
-    /// For 2D and cube textures this must be 0.
-    pub depth: u32,
-    /// The number of mipmap levels.
-    /// This must equal 1 for non-mipmapped textures. For mipmapped textures, it equals the number
-    /// of mipmaps. Mipmaps are stored in order from largest size to smallest size.
-    /// The first mipmap level is always level 0.
-    pub levels: u32,
-    /// Specifies the number of array elements.
-    /// If the texture is not an array texture, this must equal 0.
-    pub layers: u32,
-    /// Specifies the number of cubemap faces.
-    /// For cubemaps and cubemap arrays this should be 6. For non cubemaps this should be 1.
-    /// Cube map faces are stored in the order: +X, -X, +Y, -Y, +Z, -Z.
-    pub faces: u32,
+pub struct KtxOptions {
     /// Specifies wheather the image data is y flipped.
     pub yflipped: bool,
 }
 
-impl Default for DataDescriptor {
+impl Default for KtxOptions {
     fn default() -> Self {
-        Self {
-            format: PixelFormat::Rgba8Unorm,
-            width: 0,
-            height: 0,
-            depth: 0,
-            levels: 1,
-            layers: 0,
-            faces: 1,
-            yflipped: false,
-        }
+        Self { yflipped: false }
     }
 }
 
@@ -111,213 +82,160 @@ fn key_value_byte_length(key: &str, value: &str) -> usize {
     ktx_aligned_offset(4 + key.len() + value.len() + 2)
 }
 
-struct KtxWriter {
-    buffer: Vec<u8>,
+struct Writer<'a, W: io::Write> {
+    w: &'a mut W,
+    len: usize,
 }
 
-impl KtxWriter {
-    pub fn new(capacity: usize) -> Self {
-        Self {
-            buffer: Vec::with_capacity(capacity),
-        }
+impl<'a, W: io::Write> Writer<'a, W> {
+    pub fn new(w: &'a mut W) -> Self {
+        Self { w, len: 0 }
     }
 
+    #[inline(always)]
     pub fn len(&self) -> usize {
-        self.buffer.len()
+        self.len
     }
 
-    pub fn write_u8_array(&mut self, array: &[u8]) -> &mut Self {
-        self.buffer.write(array).ok();
-        self
+    #[inline(always)]
+    pub fn write_all(&mut self, array: &[u8]) -> io::Result<()> {
+        self.w.write_all(array)?;
+        self.len += array.len();
+        Ok(())
     }
 
-    pub fn write_u32(&mut self, val: u32) -> &mut Self {
-        let buf: [u8; 4] = unsafe { transmute(val) };
-        self.buffer.write(&buf).ok();
-        self
+    #[inline(always)]
+    pub fn write_u32(&mut self, val: u32) -> io::Result<()> {
+        self.write_all(&val.to_le_bytes())
     }
 
-    pub fn write_string(&mut self, s: &str) -> &mut Self {
-        self.buffer.write(s.as_bytes()).ok();
-        self.buffer.push(0);
-        self
+    #[inline(always)]
+    pub fn write_string(&mut self, s: &str) -> io::Result<()> {
+        self.write_all(&s.as_bytes())?;
+        self.write_all(&[0])
     }
 
-    pub fn align(&mut self) -> &mut Self {
-        let padded_len = ktx_aligned_offset(self.buffer.len());
-        while self.buffer.len() < padded_len {
-            self.buffer.push(0);
+    pub fn align(&mut self) -> io::Result<()> {
+        let padded_len = ktx_aligned_offset(self.len());
+        while self.len() < padded_len {
+            self.write_all(&[0])?
         }
-        self
-    }
-
-    pub fn finalize(self) -> Vec<u8> {
-        self.buffer
+        Ok(())
     }
 }
 
-pub fn write_ktx(desc: &DataDescriptor, data: &[&[u8]]) -> Result<Vec<u8>> {
-    if desc.width == 0 || desc.width > GL_MAX_TEXTURE_SIZE {
+pub fn write<W: io::Write>(image: &Image, options: KtxOptions, w: &mut W) -> Result<(), KtxError> {
+    if image.width() == 0 || image.width() > GL_MAX_TEXTURE_SIZE {
         return Err(KtxError::InvalidWidth);
     }
-    if desc.height > GL_MAX_TEXTURE_SIZE {
+    if image.height() == 0 || image.height() > GL_MAX_TEXTURE_SIZE {
         return Err(KtxError::InvalidHeight);
     }
-    if (desc.depth != 0 && desc.height == 0) || desc.depth > GL_MAX_3D_TEXTURE_SIZE {
+    if image.depth() == 0 || image.depth() > GL_MAX_3D_TEXTURE_SIZE {
         return Err(KtxError::InvalidDepth);
     }
-    if desc.levels == 0 {
+    if image.mip_level_count() == 0 {
         return Err(KtxError::InvalidNumberOfMipMapLevels);
     }
-    if desc.layers > GL_MAX_ARRAY_TEXTURE_LAYERS {
+    if image.array_layer_count() == 0 || image.array_layer_count() > GL_MAX_ARRAY_TEXTURE_LAYERS {
         return Err(KtxError::InvalidNumberOfLayers);
     }
-    if desc.faces != 1 && desc.faces != 6 {
-        return Err(KtxError::InvalidNumberOfCubeFaces);
-    }
 
-    let layers = std::cmp::max(1, desc.layers);
-    let expected_input_len = desc.levels * layers * desc.faces;
-
-    if data.len() != expected_input_len as usize {
-        return Err(KtxError::InvalidInputLength);
-    }
+    let (width, height, depth, array_layers, faces) = match image.kind() {
+        ImageKind::D1(w) => (w, 0, 0, 0, 1),
+        ImageKind::D2(w, h) => (w, h, 0, 0, 1),
+        ImageKind::D2Array(w, h, l) => (w, h, 0, l, 1),
+        ImageKind::Cube(w, h) => (w, h, 0, 0, 6),
+        ImageKind::CubeArray(w, h, l) => (w, h, 0, l, 6),
+        ImageKind::D3(w, h, d) => (w, h, d, 0, 1),
+    };
+    let is_non_array_cube = match image.kind() {
+        ImageKind::Cube(_, _) => true,
+        _ => false,
+    };
 
     let key_value_pairs = [[
-        "KTXorientation".to_owned(),
-        format!("S=r T={}", if desc.yflipped { "u" } else { "d" }),
+        "KTXorientation",
+        &format!("S=r T={}", if options.yflipped { "u" } else { "d" }),
     ]];
 
     let key_value_data_len = key_value_pairs.iter().fold(0, |len, [key, value]| {
         len + key_value_byte_length(key, value)
     });
-    let image_data_len = data
-        .iter()
-        .fold(0, |len, d| len + 4 + ktx_aligned_offset(d.len()));
+    let image_data_len = {
+        let array_layers = cmp::max(1, array_layers);
+        let mut len = 0;
+        for mipmap_level in 0..image.mip_level_count() {
+            len += 4; // imageSize
+            for array_layer in 0..array_layers {
+                for face in 0..faces {
+                    let view = image.view_at(mipmap_level, (array_layer * faces) + face);
+                    len += view.byte_len();
+                    if is_non_array_cube {
+                        len = ktx_aligned_offset(len); // cubePadding
+                    }
+                }
+            }
+            len = ktx_aligned_offset(len); // mipPadding
+        }
+        len
+    };
     let ktx_len = KTX_HEADER_LENGTH + key_value_data_len + image_data_len;
 
-    let mut output = KtxWriter::new(ktx_len);
+    let mut w = Writer::new(w);
 
     // identifier
-    output.write_u8_array(&KTX_IDENTIFIER);
+    w.write_all(&KTX_IDENTIFIER)?;
 
     // endianess
-    output.write_u32(KTX_ENDIANESS);
+    w.write_u32(KTX_ENDIANESS)?;
 
-    let gl = GLPixelFormat::from(desc.format);
+    let gl = GLPixelFormat::from(image.format());
 
     // metadata
-    output
-        .write_u32(gl.gl_type) // glType
-        .write_u32(gl.gl_type_size) // glTypeSize
-        .write_u32(gl.gl_format) // glFormat
-        .write_u32(gl.gl_internal_format) // glInternalFormat
-        .write_u32(gl.gl_base_internal_format) // glBaseInternalFormat
-        .write_u32(desc.width) // pixelWidth
-        .write_u32(desc.height) // pixelHeight
-        .write_u32(desc.depth) // pixelDepth
-        .write_u32(desc.layers) // numberOfArrayElements
-        .write_u32(desc.faces) // num    berOfFaces
-        .write_u32(desc.levels) // numberOfMipmapLevels
-        .write_u32(key_value_data_len as u32); // bytesOfKeyValueData
+    w.write_u32(gl.gl_type)?; // glType
+    w.write_u32(gl.gl_type_size)?; // glTypeSize
+    w.write_u32(gl.gl_format)?; // glFormat
+    w.write_u32(gl.gl_internal_format)?; // glInternalFormat
+    w.write_u32(gl.gl_base_internal_format)?; // glBaseInternalFormat
+    w.write_u32(width)?; // pixelWidth
+    w.write_u32(height)?; // pixelHeight
+    w.write_u32(depth)?; // pixelDepth
+    w.write_u32(array_layers)?; // numberOfArrayElements
+    w.write_u32(faces)?; // numberOfFaces
+    w.write_u32(image.mip_level_count())?; // numberOfMipmapLevels
+    w.write_u32(key_value_data_len as u32)?; // bytesOfKeyValueData
 
     // key value data
     for [key, value] in &key_value_pairs {
         let len = key.len() + value.len() + 1;
-        output
-            .write_u32(len as u32)
-            .write_string(key)
-            .write_string(value)
-            .align();
+        w.write_u32(len as u32)?;
+        w.write_string(key)?;
+        w.write_string(value)?;
+        w.align()?;
     }
 
     // mipmap data
-    for image in data {
-        output
-            .write_u32(image.len() as u32)
-            .write_u8_array(image)
-            .align();
-    }
-
-    assert_eq!(output.len(), ktx_len, "KTX data length mismatch");
-
-    Ok(output.finalize())
-}
-
-/*
-pub struct Encoder {
-    format: CompressionFormat,
-    width: usize,
-    height: usize,
-    depth: usize,
-    levels: usize,
-    layers: usize,
-    faces: usize,
-    yflipped: bool,
-}
-
-impl Encoder {
-    pub fn new(format: CompressionFormat) -> Self {
-        Self {
-            format,
-            width: 0,
-            height: 0,
-            depth: 0,
-            levels: 1,
-            layers: 0,
-            faces: 1,
-            yflipped: false,
+    let array_layers = cmp::max(1, array_layers);
+    for mipmap_level in 0..image.mip_level_count() {
+        let mut image_size = image.view_at(mipmap_level, 0).byte_len() as u32;
+        if !is_non_array_cube {
+            image_size *= array_layers * faces;
         }
+        w.write_u32(image_size)?; // imageSize
+        for array_layer in 0..array_layers {
+            for face in 0..faces {
+                let view = image.view_at(mipmap_level, (array_layer * faces) + face);
+                w.write_all(view.as_slice())?;
+                if is_non_array_cube {
+                    w.align()?; // cubePadding
+                }
+            }
+        }
+        w.align()?; // mipPadding
     }
 
-    /// The width of the texture image for level 0, in pixels.
-    pub fn set_width(&mut self, width: usize) -> &mut Self {
-        self.width = width;
-        return self;
-    }
+    assert_eq!(w.len(), ktx_len, "KTX data length mismatch");
 
-    /// The height of the texture image for level 0, in pixels.
-    /// For 1D textures this must be 0.
-    pub fn set_height(&mut self, height: usize) -> &mut Self {
-        self.height = height;
-        return self;
-    }
-
-    /// The depth of the texture image for level 0, in pixels.
-    /// For 2D and cube textures this must be 0.
-    pub fn set_depth(&mut self, depth: usize) -> &mut Self {
-        self.depth = depth;
-        return self;
-    }
-
-    /// The number of mipmap levels.
-    /// This must equal 1 for non-mipmapped textures. For mipmapped textures, it equals the number
-    /// of mipmaps. Mipmaps are stored in order from largest size to smallest size.
-    /// The first mipmap level is always level 0.
-    pub fn set_levels(&mut self, levels: usize) -> &mut Self {
-        self.levels = levels;
-        return self;
-    }
-
-    /// Specifies the number of array elements.
-    /// If the texture is not an array texture, this must equal 0.
-    pub fn set_layers(&mut self, layers: usize) -> &mut Self {
-        self.layers = layers;
-        return self;
-    }
-
-    /// Specifies the number of cubemap faces.
-    /// For cubemaps and cubemap arrays this should be 6. For non cubemaps this should be 1.
-    /// Cube map faces are stored in the order: +X, -X, +Y, -Y, +Z, -Z.
-    pub fn set_faces(&mut self, faces: usize) -> &mut Self {
-        self.faces = faces;
-        return self;
-    }
-
-    /// Specifies wheather the image data is y flipped.
-    pub fn set_yflipped(&mut self, yflipped: bool) -> &mut Self {
-        self.yflipped = yflipped;
-        return self;
-    }
+    Ok(())
 }
-*/

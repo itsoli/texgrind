@@ -1,5 +1,5 @@
 [package]
-name = "textool"
+name = "texgrind"
 version = "0.2.0"
 authors = ["Oliver Paschke <oli.paschke@gmail.com>"]
 edition = "2021"

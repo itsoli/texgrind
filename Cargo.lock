@@ -574,7 +574,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "textool"
+name = "texgrind"
 version = "0.2.0"
 dependencies = [
  "astcenc-sys",
