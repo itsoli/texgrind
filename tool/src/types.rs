@@ -1,25 +1,5 @@
-use clap::{ArgEnum, PossibleValue};
+use clap::ArgEnum;
 use fast_image_resize as resize;
-use std::error;
-use std::fmt;
-use std::result;
-use std::str::FromStr;
-
-#[derive(Debug)]
-pub enum Error {
-    InvalidEnumStringValue,
-}
-
-impl error::Error for Error {}
-
-impl fmt::Display for Error {
-    fn fmt(&self, fmt: &mut fmt::Formatter) -> result::Result<(), fmt::Error> {
-        use self::Error::*;
-        match self {
-            InvalidEnumStringValue => write!(fmt, "Invalid enum string value"),
-        }
-    }
-}
 
 /// Resizing filter to use.
 #[derive(ArgEnum, Copy, Clone, Debug, Eq, PartialEq)]
@@ -317,45 +297,6 @@ impl PixelFormat {
     #[inline(always)]
     pub fn is_compressed(self) -> bool {
         self.compression_format().is_some()
-    }
-}
-
-/// Used to specify down or upscale for an operation.
-#[derive(Copy, Clone, Debug, Eq, PartialEq)]
-pub enum Sign {
-    /// Negative.
-    Negative,
-    /// Positive.
-    Positive,
-}
-
-impl ArgEnum for Sign {
-    /// All possible argument values, in display order.
-    fn value_variants<'a>() -> &'a [Self] {
-        const VALUES: [Sign; 2] = [Sign::Positive, Sign::Negative];
-        &VALUES
-    }
-
-    /// The canonical argument value.
-    ///
-    /// The value is `None` for skipped variants.
-    fn to_possible_value<'a>(&self) -> Option<PossibleValue<'a>> {
-        match self {
-            Sign::Negative => Some(PossibleValue::new("-")),
-            Sign::Positive => Some(PossibleValue::new("+")),
-        }
-    }
-}
-
-impl FromStr for Sign {
-    type Err = Error;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Self::value_variants()
-            .iter()
-            .find(|v| v.to_possible_value().unwrap().get_name() == s)
-            .cloned()
-            .ok_or_else(|| Error::InvalidEnumStringValue)
     }
 }
 

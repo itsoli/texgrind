@@ -1,78 +1,28 @@
-use clap::{self, Parser};
 use rayon;
 use std::error;
-use std::fs;
-use std::io;
-use std::path::PathBuf;
+use std::fs::File;
+use std::io::{stdin, stdout};
 use std::result;
 
+mod args;
 mod codec;
 mod gl_format;
 mod image;
 mod imageio;
 mod imageops;
+mod io;
 mod ktx;
 mod types;
+mod util;
 
 use codec::create_encoder;
 use image::{Image, ImageKind, MipOption};
-use types::{ColorSpace, PixelFormat, ResizeFilter, Sign};
+use util::prev_power_of_two;
 
 type Result<T> = result::Result<T, Box<dyn error::Error>>;
 
-#[derive(Parser, Debug)]
-#[clap(version, about, long_about = None)]
-struct Options {
-    /// The texture compression format to use
-    #[clap(name = "FORMAT", arg_enum)]
-    format: PixelFormat,
-    /// Input file (read from standard input stream if omitted)
-    #[clap(name = "INPUT", parse(from_os_str))]
-    input: Option<PathBuf>,
-    /// Explicitly set color space of input data
-    #[clap(short = 'c', long, arg_enum)]
-    input_color_space: Option<ColorSpace>,
-    /// Ouput file (write to standard output if omitted)
-    #[clap(short, long, parse(from_os_str))]
-    output: Option<PathBuf>,
-    /// A float value between 0 (fastest) and 100 (best quality) controlling the
-    /// quality vs performance trade-off
-    #[clap(short, long, default_value = "80")]
-    quality: f32,
-    /// Interpolation filter to use when resizing
-    #[clap(long, arg_enum, default_value = "lanczos3")]
-    filter: ResizeFilter,
-    /// Number of mipmap levels to generate
-    #[clap(short, long)]
-    mipmaps: Option<Option<u32>>,
-    /// Ensure image dimensions are a power of two (downscale if necessary)
-    #[clap(long, arg_enum, value_name = "+|-")]
-    pot: Option<Option<Sign>>,
-    /// Ensure all image dimensions are equal (downscale if necessary)
-    #[clap(long, arg_enum, value_name = "+|-")]
-    square: Option<Option<Sign>>,
-    /// Flip image in the vertical axis prior to compression
-    #[clap(long)]
-    yflip: bool,
-    /// Maximum number of threads
-    #[clap(long)]
-    jobs: Option<usize>,
-    /// Verbose mode (-v, -vv, -vvv, etc.)
-    #[clap(short, long, parse(from_occurrences))]
-    verbose: u8,
-}
-
-fn prev_power_of_two(x: u32) -> u32 {
-    let next = x.next_power_of_two();
-    if x == next {
-        x
-    } else {
-        next >> 1
-    }
-}
-
 fn main() -> Result<()> {
-    let options: Options = Options::parse();
+    let options = args::parse();
 
     if let Some(jobs) = options.jobs {
         rayon::ThreadPoolBuilder::new()
@@ -82,9 +32,9 @@ fn main() -> Result<()> {
     }
 
     let mut input_image = if let Some(input) = options.input {
-        imageio::decode_rgba8(&mut fs::File::open(input)?, options.input_color_space)
+        imageio::decode_rgba8(&mut File::open(input)?, options.input_color_space)
     } else {
-        imageio::decode_rgba8(&mut io::stdin(), options.input_color_space)
+        imageio::decode_rgba8(&mut stdin(), options.input_color_space)
     }?;
 
     if options.yflip {
@@ -99,7 +49,7 @@ fn main() -> Result<()> {
 
     if let Some(pot) = options.pot {
         match pot {
-            Some(Sign::Negative) => {
+            Some(args::Sign::Negative) => {
                 width = prev_power_of_two(width);
                 height = prev_power_of_two(height);
             }
@@ -112,7 +62,7 @@ fn main() -> Result<()> {
 
     if let Some(square) = options.square {
         match square {
-            Some(Sign::Negative) => {
+            Some(args::Sign::Negative) => {
                 if width > height {
                     width = height;
                 } else if height > width {
@@ -210,9 +160,9 @@ fn main() -> Result<()> {
         yflipped: options.yflip,
     };
     if let Some(output) = options.output {
-        ktx::write(&output_image, ktx_options, &mut fs::File::create(output)?)?;
+        ktx::write(&output_image, ktx_options, &mut File::create(output)?)?;
     } else {
-        ktx::write(&output_image, ktx_options, &mut io::stdout())?;
+        ktx::write(&output_image, ktx_options, &mut stdout())?;
     }
 
     Ok(())

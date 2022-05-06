@@ -1,10 +1,9 @@
 use crate::gl_format::GLPixelFormat;
 use crate::image::{Image, ImageKind};
+use crate::io::Writer;
+use crate::util::align_to;
 
-use std::cmp;
-use std::error;
-use std::fmt;
-use std::io;
+use std::{cmp, error, fmt, io};
 use std::result::Result;
 
 /// identifier + header elements (not including key value meta-data pairs)
@@ -69,59 +68,9 @@ impl Default for KtxOptions {
     }
 }
 
-fn aligned_offset<const ALIGNMENT: usize>(n: usize) -> usize {
-    (n + ALIGNMENT - 1) / ALIGNMENT * ALIGNMENT
-}
-
-fn ktx_aligned_offset(n: usize) -> usize {
-    aligned_offset::<KTX_ALIGNMENT>(n)
-}
-
 fn key_value_byte_length(key: &str, value: &str) -> usize {
     // u32 byte size + key chars + 0 terminator + value chars + 0 terminator
-    ktx_aligned_offset(4 + key.len() + value.len() + 2)
-}
-
-struct Writer<'a, W: io::Write> {
-    w: &'a mut W,
-    len: usize,
-}
-
-impl<'a, W: io::Write> Writer<'a, W> {
-    pub fn new(w: &'a mut W) -> Self {
-        Self { w, len: 0 }
-    }
-
-    #[inline(always)]
-    pub fn len(&self) -> usize {
-        self.len
-    }
-
-    #[inline(always)]
-    pub fn write_all(&mut self, array: &[u8]) -> io::Result<()> {
-        self.w.write_all(array)?;
-        self.len += array.len();
-        Ok(())
-    }
-
-    #[inline(always)]
-    pub fn write_u32(&mut self, val: u32) -> io::Result<()> {
-        self.write_all(&val.to_le_bytes())
-    }
-
-    #[inline(always)]
-    pub fn write_string(&mut self, s: &str) -> io::Result<()> {
-        self.write_all(&s.as_bytes())?;
-        self.write_all(&[0])
-    }
-
-    pub fn align(&mut self) -> io::Result<()> {
-        let padded_len = ktx_aligned_offset(self.len());
-        while self.len() < padded_len {
-            self.write_all(&[0])?
-        }
-        Ok(())
-    }
+    align_to::<KTX_ALIGNMENT>(4 + key.len() + value.len() + 2)
 }
 
 pub fn write<W: io::Write>(image: &Image, options: KtxOptions, w: &mut W) -> Result<(), KtxError> {
@@ -172,11 +121,11 @@ pub fn write<W: io::Write>(image: &Image, options: KtxOptions, w: &mut W) -> Res
                     let view = image.view_at(mipmap_level, (array_layer * faces) + face);
                     len += view.byte_len();
                     if is_non_array_cube {
-                        len = ktx_aligned_offset(len); // cubePadding
+                        len = align_to::<KTX_ALIGNMENT>(len); // cubePadding
                     }
                 }
             }
-            len = ktx_aligned_offset(len); // mipPadding
+            len = align_to::<KTX_ALIGNMENT>(len); // mipPadding
         }
         len
     };
@@ -210,9 +159,9 @@ pub fn write<W: io::Write>(image: &Image, options: KtxOptions, w: &mut W) -> Res
     for [key, value] in &key_value_pairs {
         let len = key.len() + value.len() + 1;
         w.write_u32(len as u32)?;
-        w.write_string(key)?;
-        w.write_string(value)?;
-        w.align()?;
+        w.write_cstring(key)?;
+        w.write_cstring(value)?;
+        w.align::<KTX_ALIGNMENT>()?;
     }
 
     // mipmap data
@@ -228,11 +177,11 @@ pub fn write<W: io::Write>(image: &Image, options: KtxOptions, w: &mut W) -> Res
                 let view = image.view_at(mipmap_level, (array_layer * faces) + face);
                 w.write_all(view.as_slice())?;
                 if is_non_array_cube {
-                    w.align()?; // cubePadding
+                    w.align::<KTX_ALIGNMENT>()?; // cubePadding
                 }
             }
         }
-        w.align()?; // mipPadding
+        w.align::<KTX_ALIGNMENT>()?; // mipPadding
     }
 
     assert_eq!(w.len(), ktx_len, "KTX data length mismatch");
