@@ -2,6 +2,7 @@
 
 members = [
     "astcenc-sys",
+    "bc7enc-sys",
     "etcpak-sys",
     "tool",
     "wuffs-sys",
