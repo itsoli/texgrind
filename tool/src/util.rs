@@ -1,3 +1,5 @@
+use std::cmp;
+
 pub const fn align_to<const ALIGNMENT: usize>(n: usize) -> usize {
     (n + ALIGNMENT - 1) / ALIGNMENT * ALIGNMENT
 }
@@ -8,5 +10,78 @@ pub fn prev_power_of_two(x: u32) -> u32 {
         x
     } else {
         next >> 1
+    }
+}
+
+pub struct BlockIterator {
+    // width: u32,
+    // height: u32,
+    stride: u32,
+    x_stride: u32,
+    x_max: u32,
+    y_max: u32,
+    block_x: u32,
+    block_y: u32,
+    block_count_x: u32,
+    block_count_y: u32,
+    bx: u32,
+    by: u32,
+    ix: u32,
+    iy: u32,
+}
+
+impl BlockIterator {
+    pub fn new(stride: u32, width: u32, height: u32, block_x: u32, block_y: u32, start: u32) -> Self {
+        let block_count_x = (width + block_x - 1) / block_x;
+        let block_count_y = (height + block_y - 1) / block_y;
+
+        Self {
+            // width,
+            // height,
+            stride,
+            x_stride: width * stride,
+            x_max: (width - 1) * stride,
+            y_max: (height - 1) * width * stride,
+            block_x,
+            block_y,
+            block_count_x,
+            block_count_y,
+            bx: start % block_count_x,
+            by: start / block_count_x,
+            ix: 0,
+            iy: 0,
+        }
+    }
+}
+
+impl Iterator for BlockIterator {
+    type Item = usize;
+    fn next(&mut self) -> Option<Self::Item> {
+        while self.by < self.block_count_y {
+            while self.bx < self.block_count_x {
+                while self.iy < self.block_y {
+                    while self.ix < self.block_x {
+                        let offset_start = cmp::min(
+                            self.y_max,
+                            (self.by * self.block_x + self.iy) * self.x_stride,
+                        );
+                        let offset_max = offset_start + self.x_max;
+                        let offset = cmp::min(
+                            offset_max,
+                            offset_start + (self.bx * self.block_x + self.ix) * self.stride,
+                        );
+                        self.ix += 1;
+                        return Some(offset as usize);
+                    }
+                    self.ix = 0;
+                    self.iy += 1;
+                }
+                self.iy = 0;
+                self.bx += 1;
+            }
+            self.bx = 0;
+            self.by += 1;
+        }
+        None
     }
 }

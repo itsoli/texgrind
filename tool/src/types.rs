@@ -99,22 +99,28 @@ pub enum PixelFormat {
     // Astc12x12Hdr,
 
     // Block Compression (S3TC, BCn, DXTn)
-    // /// 8-bit RGB, 64-bit 4x4 block (2-bit color / 4 opaque colors), also known as DXT1
-    // Bc1,
+    /// 8-bit RGB, 64-bit 4x4 block (2-bit color / 4 opaque colors), also known as DXT1
+    Bc1,
+    /// 8-bit RGB, 64-bit 4x4 block (2-bit color / 4 opaque colors), also known as DXT1, sRGB color space
+    Bc1Srgb,
     // /// 8-bit RGB, 64-bit 4x4 block (2-bit color / 3 opaque colors + 1 punch-thorugh alpha), also known as DXT1
     // Bc1Alpha,
     // /// 8-bit RGBA, 128-bit 4x4 block (2-bit color + 4-bit direct alpha -> sharp alpha), also known as DXT2 & DXT3
     // Bc2,
-    // /// 8-bit RGBA, 128-bit 4x4 block (2-bit color + 3-bit interpolated alpha -> gradient alpha), also known as DXT4 & DXT5
-    // Bc3,
-    // /// 8-bit R, 64-bit 4x4 block, also known as 3Dc+ & RGTC1
-    // Bc4
-    // /// 8-bit RG, 128-bit 4x4 block, also known as 3Dc & DXN & RGTC2
-    // Bc5
+    /// 8-bit RGBA, 128-bit 4x4 block (2-bit color + 3-bit interpolated alpha -> gradient alpha), also known as DXT4 & DXT5
+    Bc3,
+    /// 8-bit RGBA, 128-bit 4x4 block (2-bit color + 3-bit interpolated alpha -> gradient alpha), also known as DXT4 & DXT5, sRGB color space
+    Bc3Srgb,
+    /// 8-bit R, 64-bit 4x4 block, also known as 3Dc+ & RGTC1
+    Bc4,
+    /// 8-bit RG, 128-bit 4x4 block, also known as 3Dc & DXN & RGTC2
+    Bc5,
     // /// 16-bit float RGB, 128-bit 4x4 block
-    // Bc6H
-    // /// 8-bit RGBA, 128-bit 4x4 block
-    // Bc7
+    // Bc6H,
+    /// 8-bit RGBA, 128-bit 4x4 block
+    Bc7,
+    /// 8-bit RGBA, 128-bit 4x4 block, sRGB color space
+    Bc7Srgb,
 
     // Ericsson Texture Compression (ETC)
     /// 64-bit RGB. 4x4 block size.
@@ -135,7 +141,7 @@ pub enum PixelFormat {
 #[non_exhaustive]
 pub enum CompressionFormat {
     Astc,
-    // Bc,
+    Bc,
     Etc,
     Etc2,
 }
@@ -228,6 +234,14 @@ impl PixelFormat {
             Astc10x10 | Astc10x10Srgb /*| Astc10x10Hdr*/ => (BlockSize::D2(10, 10), 16),
             Astc12x10 | Astc12x10Srgb /*| Astc12x10Hdr*/ => (BlockSize::D2(12, 10), 16),
             Astc12x12 | Astc12x12Srgb /*| Astc12x12Hdr*/ => (BlockSize::D2(12, 12), 16),
+            Bc1 => (BlockSize::D2(4, 4), 8),
+            Bc1Srgb => (BlockSize::D2(4, 4), 8),
+            Bc3 => (BlockSize::D2(4, 4), 16),
+            Bc3Srgb => (BlockSize::D2(4, 4), 16),
+            Bc4 => (BlockSize::D2(4, 4), 8),
+            Bc5 => (BlockSize::D2(4, 4), 16),
+            Bc7 => (BlockSize::D2(4, 4), 16),
+            Bc7Srgb => (BlockSize::D2(4, 4), 16),
             EtcRgb8 => (BlockSize::D2(4, 4), 8),
             Etc2Rgb8 | Etc2Rgb8Srgb => (BlockSize::D2(4, 4), 8),
             Etc2Rgba8 | Etc2Rgba8Srgb => (BlockSize::D2(4, 4), 16),
@@ -252,6 +266,9 @@ impl PixelFormat {
             Astc10x10Srgb => Astc10x10,
             Astc12x10Srgb => Astc12x10,
             Astc12x12Srgb => Astc12x12,
+            Bc1Srgb => Bc1,
+            Bc3Srgb => Bc3,
+            Bc7Srgb => Bc7,
             Etc2Rgb8Srgb => Etc2Rgb8,
             Etc2Rgba8Srgb => Etc2Rgba8,
             _ => self,
@@ -275,7 +292,7 @@ impl PixelFormat {
             Rgba8UnormSrgb | Astc4x4Srgb | Astc5x4Srgb | Astc5x5Srgb | Astc6x5Srgb
             | Astc6x6Srgb | Astc8x5Srgb | Astc8x6Srgb | Astc8x8Srgb | Astc10x5Srgb
             | Astc10x6Srgb | Astc10x8Srgb | Astc10x10Srgb | Astc12x10Srgb | Astc12x12Srgb
-            | Etc2Rgb8Srgb | Etc2Rgba8Srgb => true,
+            | Bc1Srgb | Bc3Srgb | Bc7Srgb | Etc2Rgb8Srgb | Etc2Rgba8Srgb => true,
             _ => false,
         }
     }
@@ -288,6 +305,9 @@ impl PixelFormat {
             | Astc8x6Srgb | Astc8x8 | Astc8x8Srgb | Astc10x5 | Astc10x5Srgb | Astc10x6
             | Astc10x6Srgb | Astc10x8 | Astc10x8Srgb | Astc10x10 | Astc10x10Srgb | Astc12x10
             | Astc12x10Srgb | Astc12x12 | Astc12x12Srgb => Some(CompressionFormat::Astc),
+            Bc1 | Bc1Srgb | Bc3 | Bc3Srgb | Bc4 | Bc5 | Bc7 | Bc7Srgb => {
+                Some(CompressionFormat::Bc)
+            }
             EtcRgb8 => Some(CompressionFormat::Etc),
             Etc2Rgb8 | Etc2Rgb8Srgb | Etc2Rgba8 | Etc2Rgba8Srgb => Some(CompressionFormat::Etc2),
             _ => None,

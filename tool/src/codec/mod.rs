@@ -6,6 +6,8 @@ use crate::types::{CompressionFormat, Dimensions, PixelFormat};
 
 mod astcenc;
 use astcenc::{AstcEncoder, ComponentFormat, Profile, Swizzle, SwizzleSelector};
+mod bc7enc;
+use bc7enc::Bc7Encoder;
 mod etcpak;
 use etcpak::{EtcEncoder, EtcFormat};
 
@@ -24,7 +26,9 @@ impl fmt::Display for CodecError {
         match self {
             Specific(desc) => write!(fmt, "{}", desc),
             UnsupportedInputFormat(format) => write!(fmt, "Unsupported input format {:#?}", format),
-            UnsupportedOutputFormat(format) => write!(fmt, "Unsupported output format {:#?}", format),
+            UnsupportedOutputFormat(format) => {
+                write!(fmt, "Unsupported output format {:#?}", format)
+            }
         }
     }
 }
@@ -52,7 +56,11 @@ pub(crate) fn create_encoder(
     let encoder = match output_format.compression_format() {
         Some(CompressionFormat::Astc) => {
             let (block_size, _) = output_format.describe();
-            let profile = if output_format.is_srgb() { Profile::LdrSrgb } else { Profile::Ldr };
+            let profile = if output_format.is_srgb() {
+                Profile::LdrSrgb
+            } else {
+                Profile::Ldr
+            };
             let mut astc_encoder = AstcEncoder::new(block_size, profile, quality)?;
             astc_encoder.set_data_type(ComponentFormat::U8);
             astc_encoder.set_swizzle(Swizzle {
@@ -62,13 +70,18 @@ pub(crate) fn create_encoder(
                 a: SwizzleSelector::Alpha,
             });
             Box::new(astc_encoder) as Box<dyn Encoder>
+        }
+        Some(CompressionFormat::Bc) => match output_format.base_format() {
+            PixelFormat::Bc7 => Box::new(Bc7Encoder::new(quality, output_format.is_srgb())?),
+            _ => return Err(CodecError::UnsupportedOutputFormat(output_format)),
         },
-        Some(CompressionFormat::Etc) | Some(CompressionFormat::Etc2) => {
-            Box::new(EtcEncoder::new(EtcFormat::try_from(output_format).unwrap())?) as Box<dyn Encoder>
-        },
+        Some(CompressionFormat::Etc) | Some(CompressionFormat::Etc2) => Box::new(EtcEncoder::new(
+            EtcFormat::try_from(output_format).unwrap(),
+        )?)
+            as Box<dyn Encoder>,
         _ => {
             return Err(CodecError::UnsupportedOutputFormat(output_format));
-        },
+        }
     };
 
     Ok(encoder)

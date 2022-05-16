@@ -6,6 +6,7 @@ edition = "2021"
 
 [dependencies]
 astcenc-sys = { path = "../astcenc-sys" }
+bc7enc-sys = { path = "../bc7enc-sys" }
 clap = { version = "^3.1.18", features = ["derive"] }
 etcpak-sys = { path = "../etcpak-sys" }
 fast_image_resize = "^0.9.1"

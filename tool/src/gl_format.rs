@@ -4,8 +4,8 @@ pub type GLenum = u32;
 
 pub const GL_INVALID_ENUM: GLenum = 0x0500;
 
-// pub const GL_RED: GLenum = 0x1903;
-// pub const GL_RG: GLenum = 0x8227;
+pub const GL_RED: GLenum = 0x1903;
+pub const GL_RG: GLenum = 0x8227;
 pub const GL_RGB: GLenum = 0x1907;
 pub const GL_RGBA: GLenum = 0x1908;
 // pub const GL_BGR: GLenum = 0x80E0;
@@ -89,23 +89,23 @@ pub const GL_COMPRESSED_SRGB8_ETC2: GLenum = 0x9275;
 pub const GL_COMPRESSED_RGBA8_ETC2_EAC: GLenum = 0x9278;
 pub const GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC: GLenum = 0x9279;
 
-// pub const GL_COMPRESSED_RGB_S3TC_DXT1: GLenum = 0x83f0;
+pub const GL_COMPRESSED_RGB_S3TC_DXT1: GLenum = 0x83f0;
 // pub const GL_COMPRESSED_RGBA_S3TC_DXT1: GLenum = 0x83f1;
 // pub const GL_COMPRESSED_RGBA_S3TC_DXT3: GLenum = 0x83f2;
-// pub const GL_COMPRESSED_RGBA_S3TC_DXT5: GLenum = 0x83f3;
+pub const GL_COMPRESSED_RGBA_S3TC_DXT5: GLenum = 0x83f3;
 
-// pub const GL_COMPRESSED_SRGB_S3TC_DXT1: GLenum = 0x8c4c;
+pub const GL_COMPRESSED_SRGB_S3TC_DXT1: GLenum = 0x8c4c;
 // pub const GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1: GLenum = 0x8c4d;
 // pub const GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT3: GLenum = 0x8c4e;
-// pub const GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5: GLenum = 0x8c4f;
+pub const GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5: GLenum = 0x8c4f;
 
-// pub const GL_COMPRESSED_RED_RGTC1: GLenum = 0x8dbb;
+pub const GL_COMPRESSED_RED_RGTC1: GLenum = 0x8dbb;
 // pub const GL_COMPRESSED_SIGNED_RED_RGTC1: GLenum = 0x8dbc;
-// pub const GL_COMPRESSED_RG_RGTC2: GLenum = 0x8dbd;
+pub const GL_COMPRESSED_RG_RGTC2: GLenum = 0x8dbd;
 // pub const GL_COMPRESSED_SIGNED_RG_RGTC2: GLenum = 0x8dbe;
 
-// pub const GL_COMPRESSED_RGBA_BPTC_UNORM: GLenum = 0x8e8c;
-// pub const GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM: GLenum = 0x8e8d;
+pub const GL_COMPRESSED_RGBA_BPTC_UNORM: GLenum = 0x8e8c;
+pub const GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM: GLenum = 0x8e8d;
 // pub const GL_COMPRESSED_RGB_BPTC_SIGNED_FLOAT: GLenum = 0x8e8e;
 // pub const GL_COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT: GLenum = 0x8e8f;
 
@@ -140,6 +140,14 @@ fn to_gl_internal_format(format: PixelFormat) -> GLenum {
         Astc10x10Srgb => GL_COMPRESSED_SRGB8_ALPHA8_ASTC_10x10,
         Astc12x10Srgb => GL_COMPRESSED_SRGB8_ALPHA8_ASTC_12x10,
         Astc12x12Srgb => GL_COMPRESSED_SRGB8_ALPHA8_ASTC_12x12,
+        Bc1 => GL_COMPRESSED_RGB_S3TC_DXT1,
+        Bc1Srgb => GL_COMPRESSED_SRGB_S3TC_DXT1,
+        Bc3 => GL_COMPRESSED_RGBA_S3TC_DXT5,
+        Bc3Srgb => GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5,
+        Bc4 => GL_COMPRESSED_RED_RGTC1,
+        Bc5 => GL_COMPRESSED_RG_RGTC2,
+        Bc7 => GL_COMPRESSED_RGBA_BPTC_UNORM,
+        Bc7Srgb => GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM,
         EtcRgb8 => GL_COMPRESSED_RGB_ETC1,
         Etc2Rgb8 => GL_COMPRESSED_RGB8_ETC2,
         Etc2Rgb8Srgb => GL_COMPRESSED_SRGB8_ETC2,
@@ -152,7 +160,9 @@ fn to_gl_internal_format(format: PixelFormat) -> GLenum {
 fn to_gl_base_internal_format(format: PixelFormat) -> GLenum {
     use PixelFormat::*;
     match format {
-        EtcRgb8 | Etc2Rgb8 | Etc2Rgb8Srgb => GL_RGB,
+        Bc4 => GL_RED,
+        Bc5 => GL_RG,
+        Bc1 | Bc1Srgb | EtcRgb8 | Etc2Rgb8 | Etc2Rgb8Srgb => GL_RGB,
         _ => GL_RGBA,
     }
 }

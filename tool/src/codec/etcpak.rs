@@ -6,6 +6,7 @@ use std::result;
 
 use crate::codec::{CodecError, Encoder};
 use crate::types::{Dimensions, PixelFormat};
+use crate::util::BlockIterator;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[allow(non_camel_case_types)]
@@ -85,16 +86,13 @@ impl EtcEncoder {
     }
 
     fn encode_part(&self, width: usize, height: usize, src: &[u8], dst: &mut [u8]) {
-        let bytes_per_pixel = 4; // 4-byte rgba source color
+        let bytes_per_pixel: usize = 4; // 4-byte rgba source color
         let block_bytes = self.format.block_bytes();
         let (block_x, block_y) = self.format.block_size();
 
-        let block_count_x = (width + block_x - 1) / block_x;
-        let block_count_y = (height + block_y - 1) / block_y;
-
-        let x_bytes = width * bytes_per_pixel;
-        let x_bytes_max = (width - 1) * bytes_per_pixel;
-        let y_bytes_max = (height - 1) * width * bytes_per_pixel;
+        let mut block: [u8; 64] = [0; 64]; // block_x * block_y * bytes_per_pixel
+        let mut block_offset = 0;
+        let mut dst_offset = 0;
 
         // compress expects color channels reversed: bgra
         let compress = match self.format {
@@ -103,30 +101,30 @@ impl EtcEncoder {
             EtcFormat::Etc2Rgba => compress_etc2_rgba,
         };
 
-        let mut block: [u8; 64] = [0; 64]; // block_x * block_y * bytes_per_pixel
+        for src_offset in BlockIterator::new(
+            bytes_per_pixel as u32,
+            width as u32,
+            height as u32,
+            block_x as u32,
+            block_y as u32,
+            0,
+        ) {
+            block[block_offset + 0] = src[src_offset + 2];
+            block[block_offset + 1] = src[src_offset + 1];
+            block[block_offset + 2] = src[src_offset + 0];
+            block[block_offset + 3] = src[src_offset + 3];
 
-        for y in 0..block_count_y {
-            for x in 0..block_count_x {
-                let mut block_offset = 0;
-                for by in 0..block_y {
-                    let src_offset_start = cmp::min(y_bytes_max, (y * block_x + by) * x_bytes);
-                    let src_offset_max = src_offset_start + x_bytes_max;
-                    let mut src_offset = src_offset_start + x * block_x * bytes_per_pixel;
-                    for _ in 0..block_x {
-                        block[block_offset + 0] = src[src_offset + 2];
-                        block[block_offset + 1] = src[src_offset + 1];
-                        block[block_offset + 2] = src[src_offset + 0];
-                        block[block_offset + 3] = src[src_offset + 3];
-                        block_offset += bytes_per_pixel;
-                        src_offset = cmp::min(src_offset_max, src_offset + bytes_per_pixel);
-                    }
-                }
+            block_offset += bytes_per_pixel;
 
+            if block_offset >= block.len() {
                 unsafe {
                     let src_ptr = &block as *const u8;
-                    let dst_ptr = dst.as_mut_ptr().add((y * block_count_x + x) * block_bytes);
+                    let dst_ptr = dst.as_mut_ptr().add(dst_offset);
                     compress(src_ptr, dst_ptr, 1, block_x);
                 }
+
+                block_offset = 0;
+                dst_offset += block_bytes;
             }
         }
     }

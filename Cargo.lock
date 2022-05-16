@@ -545,6 +545,7 @@ name = "texgrind"
 version = "0.2.0"
 dependencies = [
  "astcenc-sys",
+ "bc7enc-sys",
  "clap 3.1.18",
  "etcpak-sys",
  "fast-srgb8",
