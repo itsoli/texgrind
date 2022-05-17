@@ -30,6 +30,8 @@ fn main() {
         .clang_arg("-xc++")
         .clang_arg("-std=c++11")
         .header("wrapper.h")
+        .allowlist_function("CompressEtc[12].*")
+        .allowlist_recursively(true)
         .parse_callbacks(Box::new(bindgen::CargoCallbacks))
         .generate()
         .expect("Unable to generate bindings");

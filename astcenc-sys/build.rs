@@ -32,6 +32,9 @@ fn main() {
         .clang_arg("-xc++")
         .clang_arg("-std=c++14")
         .header("wrapper.h")
+        .allowlist_function("astcenc_.*")
+        .allowlist_type("astcenc_.*")
+        .allowlist_recursively(true)
         .parse_callbacks(Box::new(bindgen::CargoCallbacks))
         .generate()
         .expect("Unable to generate bindings");
