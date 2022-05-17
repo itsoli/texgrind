@@ -10,6 +10,8 @@ mod bc7enc;
 use bc7enc::Bc7Encoder;
 mod etcpak;
 use etcpak::{EtcEncoder, EtcFormat};
+mod rgbcx;
+use rgbcx::{BcFormat, RgbcxEncoder};
 
 #[derive(Debug)]
 pub enum CodecError {
@@ -72,8 +74,13 @@ pub(crate) fn create_encoder(
             Box::new(astc_encoder) as Box<dyn Encoder>
         }
         Some(CompressionFormat::Bc) => match output_format.base_format() {
-            PixelFormat::Bc7 => Box::new(Bc7Encoder::new(quality, output_format.is_srgb())?),
-            _ => return Err(CodecError::UnsupportedOutputFormat(output_format)),
+            PixelFormat::Bc7 => {
+                Box::new(Bc7Encoder::new(quality, output_format.is_srgb())?) as Box<dyn Encoder>
+            }
+            _ => Box::new(RgbcxEncoder::new(
+                BcFormat::try_from(output_format).unwrap(),
+                quality,
+            )?) as Box<dyn Encoder>,
         },
         Some(CompressionFormat::Etc) | Some(CompressionFormat::Etc2) => Box::new(EtcEncoder::new(
             EtcFormat::try_from(output_format).unwrap(),
