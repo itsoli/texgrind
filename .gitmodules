@@ -6,3 +6,7 @@
 	path = etcpak-sys/vendor
 	url = https://github.com/itsoli/etcpak.git
 	branch = master
+[submodule "wuffs-sys/vendor"]
+	path = wuffs-sys/vendor
+	url = https://github.com/google/wuffs-mirror-release-c.git
+	branch = main

@@ -1,0 +1,9 @@
+[package]
+name = "wuffs-sys"
+version = "0.1.0"
+authors = ["Oliver Paschke <oli.paschke@gmail.com>"]
+edition = "2021"
+
+[build-dependencies]
+bindgen = "^0.59.2"
+cc = "^1.0.73"

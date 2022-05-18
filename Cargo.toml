@@ -4,4 +4,5 @@ members = [
     "astcenc-sys",
     "etcpak-sys",
     "tool",
+    "wuffs-sys",
 ]

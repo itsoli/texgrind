@@ -11,4 +11,4 @@ etcpak-sys = { path = "../etcpak-sys" }
 fast_image_resize = "^0.9.1"
 fast-srgb8 = "^1.0.0"
 rayon = "^1.5.3"
-spng = { version = "0.2.0-alpha.2", features = ["zlib-ng"] }
+wuffs-sys = { path = "../wuffs-sys" }

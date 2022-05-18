@@ -1,5 +1,4 @@
 use fast_image_resize as resize;
-use spng;
 use std::{cmp, error, fmt, io, mem, result, slice};
 
 use crate::types::{Dimensions, PixelFormat};
@@ -11,7 +10,7 @@ fn calc_padding4(len: usize) -> usize {
 #[derive(Debug)]
 pub enum ImageError {
     IoError(io::Error),
-    PngError(spng::Error),
+    WuffsError(String),
     ImageBufferError(resize::ImageBufferError),
 }
 
@@ -22,7 +21,7 @@ impl fmt::Display for ImageError {
         use self::ImageError::*;
         match self {
             IoError(err) => write!(fmt, "{}", err),
-            PngError(err) => write!(fmt, "{}", err),
+            WuffsError(msg) => write!(fmt, "{}", msg),
             ImageBufferError(err) => write!(fmt, "{}", err),
         }
     }
