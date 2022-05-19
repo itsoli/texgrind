@@ -4,6 +4,10 @@ pub const fn align_to<const ALIGNMENT: usize>(n: usize) -> usize {
     (n + ALIGNMENT - 1) / ALIGNMENT * ALIGNMENT
 }
 
+pub const fn pad_to<const ALIGNMENT: usize>(len: usize) -> usize {
+    (ALIGNMENT - len % ALIGNMENT) % ALIGNMENT
+}
+
 pub fn prev_power_of_two(x: u32) -> u32 {
     let next = x.next_power_of_two();
     if x == next {
@@ -13,12 +17,24 @@ pub fn prev_power_of_two(x: u32) -> u32 {
     }
 }
 
+pub fn f32_to_unorm8(x: f32) -> u8 {
+    (x * u8::MAX as f32) as u8
+}
+
+pub fn unorm8_to_f32(x: u8) -> f32 {
+    x as f32 / u8::MAX as f32
+}
+
 /// Linearly maps value from one range to another (max inclusive).
 pub fn map_range(from_val: f32, min_from: f32, max_from: f32, min_to: f32, max_to: f32) -> f32 {
     let from_len = max_from - min_from + 1.0;
     let to_len = max_to - min_to + 1.0;
     let result = ((from_val - min_from) / from_len) * to_len + min_to;
     result.max(min_to).min(max_to)
+}
+
+pub fn calc_num_mipmap_levels(width: u32, height: u32, depth: u32) -> u32 {
+    1 + (cmp::max(width, cmp::max(height, depth)) as f32).log2() as u32
 }
 
 pub struct BlockIterator {

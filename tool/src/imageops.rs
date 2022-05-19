@@ -4,6 +4,7 @@ use fast_srgb8;
 
 use crate::image::{Image, ImageError, ImageView, ImageViewMut, Result};
 use crate::types::{Dimensions, PixelFormat, ResizeFilter};
+use crate::util::{f32_to_unorm8, unorm8_to_f32};
 
 impl From<resize::ImageBufferError> for ImageError {
     fn from(err: resize::ImageBufferError) -> Self {
@@ -264,14 +265,6 @@ pub fn extend<PixelType: rgb::Pod>(
     Ok(Bitmap::<PixelType> { buffer: output_buffer, width: output_width, height: output_height })
 }
 */
-
-fn f32_to_unorm8(x: f32) -> u8 {
-    (x * u8::MAX as f32) as u8
-}
-
-fn unorm8_to_f32(x: u8) -> f32 {
-    x as f32 / u8::MAX as f32
-}
 
 /// converts linear rgba unorm8 to srgb
 unsafe fn convert_linear8_to_srgb8_internal(len: usize, src: *const u8, dst: *mut u8) {

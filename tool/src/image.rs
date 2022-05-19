@@ -2,10 +2,7 @@ use fast_image_resize as resize;
 use std::{cmp, error, fmt, io, mem, result, slice};
 
 use crate::types::{Dimensions, PixelFormat};
-
-fn calc_padding4(len: usize) -> usize {
-    (4 - len % 4) % 4
-}
+use crate::util::{pad_to, calc_num_mipmap_levels};
 
 #[derive(Debug)]
 pub enum ImageError {
@@ -169,10 +166,6 @@ pub struct Image {
     elements: Vec<ImageElement>,
 }
 
-fn calc_num_mipmap_levels(width: u32, height: u32, depth: u32) -> u32 {
-    1 + (cmp::max(width, cmp::max(height, depth)) as f32).log2() as u32
-}
-
 impl Image {
     pub fn new(kind: ImageKind, format: PixelFormat, mip: MipOption) -> Result<Self> {
         let (width, height, depth, array_layer_count) = match kind {
@@ -230,7 +223,7 @@ impl Image {
             let block_count_z = (depth + block_z - 1) / block_z;
             let block_count = (block_count_x * block_count_y * block_count_z) as usize;
             let len = block_count * block_byte_len;
-            let padding = calc_padding4(len); // align to 4 byte
+            let padding = pad_to::<4>(len); // align to 4 byte
 
             let dimensions = match dimensions {
                 Dimensions::D1(_) => Dimensions::D1(w),
