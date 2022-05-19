@@ -13,6 +13,14 @@ pub fn prev_power_of_two(x: u32) -> u32 {
     }
 }
 
+/// Linearly maps value from one range to another (max inclusive).
+pub fn map_range(from_val: f32, min_from: f32, max_from: f32, min_to: f32, max_to: f32) -> f32 {
+    let from_len = max_from - min_from + 1.0;
+    let to_len = max_to - min_to + 1.0;
+    let result = ((from_val - min_from) / from_len) * to_len + min_to;
+    result.max(min_to).min(max_to)
+}
+
 pub struct BlockIterator {
     // width: u32,
     // height: u32,

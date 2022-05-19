@@ -1,13 +1,13 @@
 use ::bc7enc_sys::*;
 
 use rayon::prelude::*;
-use std::cmp;
 use std::mem;
 use std::os::raw::c_void;
 use std::result;
 
 use crate::codec::{CodecError, Encoder};
 use crate::types::{Dimensions, PixelFormat};
+use crate::util::map_range;
 use crate::util::BlockIterator;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -141,13 +141,30 @@ impl EncodeParameters {
 const MAX_BLOCK_SIZE_X: usize = 4;
 const MAX_BLOCK_SIZE_Y: usize = 4;
 const BLOCK_ENCODE_COUNT: usize = 8 * 2;
+const MIN_QUALITY: f32 = 0.0;
+const MAX_QUALITY: f32 = 100.0;
 const HQ_QUALITY_THRESHOLD: f32 = 50.0;
+const MIN_SEARCH_RADIUS: u32 = 0;
+const MAX_SEARCH_RADIUS: u32 = 32;
 
 fn quality_to_level(quality: f32) -> u32 {
-    let from_len = (100 - 0 + 1) as f32;
-    let to_len = (rgbcx_MAX_LEVEL - rgbcx_MIN_LEVEL + 1) as f32;
-    let result = ((quality / from_len) * to_len) as u32;
-    cmp::max(rgbcx_MIN_LEVEL, cmp::min(rgbcx_MAX_LEVEL, result))
+    map_range(
+        quality,
+        MIN_QUALITY,
+        MAX_QUALITY,
+        rgbcx_MIN_LEVEL as f32,
+        rgbcx_MAX_LEVEL as f32,
+    ) as u32
+}
+
+fn quality_to_search_radius(quality: f32) -> u32 {
+    map_range(
+        quality,
+        HQ_QUALITY_THRESHOLD,
+        MAX_QUALITY,
+        MIN_SEARCH_RADIUS as f32,
+        MAX_SEARCH_RADIUS as f32,
+    ) as u32
 }
 
 pub(crate) struct RgbcxEncoder {
@@ -176,7 +193,7 @@ impl RgbcxEncoder {
                 } else {
                     EncodeParameters::Bc3Hq {
                         level: quality_to_level(quality),
-                        alpha_search_radius: rgbcx_BC4_DEFAULT_SEARCH_RAD,
+                        alpha_search_radius: quality_to_search_radius(quality),
                         alpha_modes: rgbcx_BC4_USE_ALL_MODES,
                     }
                 }
@@ -186,7 +203,7 @@ impl RgbcxEncoder {
                     EncodeParameters::Bc4
                 } else {
                     EncodeParameters::Bc4Hq {
-                        alpha_search_radius: rgbcx_BC4_DEFAULT_SEARCH_RAD,
+                        alpha_search_radius: quality_to_search_radius(quality),
                         alpha_modes: rgbcx_BC4_USE_ALL_MODES,
                     }
                 }
@@ -196,7 +213,7 @@ impl RgbcxEncoder {
                     EncodeParameters::Bc5
                 } else {
                     EncodeParameters::Bc5Hq {
-                        alpha_search_radius: rgbcx_BC4_DEFAULT_SEARCH_RAD,
+                        alpha_search_radius: quality_to_search_radius(quality),
                         alpha_modes: rgbcx_BC4_USE_ALL_MODES,
                     }
                 }
