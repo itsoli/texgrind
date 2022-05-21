@@ -2,18 +2,12 @@ use std::env;
 use std::path::PathBuf;
 
 fn main() {
-    let target = env::var("TARGET").unwrap();
-    let stdlib: Option<&str> = if target.contains("gnu") {
-        Some("stdc++")
-    } else if target.contains("apple") {
-        Some("c++")
-    } else {
-        None
-    };
+    let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap();
+    let target_vendor = env::var("CARGO_CFG_TARGET_VENDOR").unwrap();
 
-    cc::Build::new()
+    let mut cc_builder = cc::Build::new();
+    cc_builder
         .cpp(true)
-        .flag_if_supported("-std=c++11")
         .include("vendor/")
         .files(&[
             // "vendor/bc7enc.cpp",
@@ -22,9 +16,18 @@ fn main() {
             "vendor/rgbcx.cpp",
             // "vendor/ert.cpp",
         ])
-        .cpp_link_stdlib(stdlib)
-        .warnings(false)
-        .compile("bc7enc");
+        .warnings(false);
+    if target_env == "msvc" {
+        cc_builder.flag("/std:c++11");
+    } else {
+        cc_builder.flag("-std=c++11");
+    }
+    if target_env == "gnu" {
+        cc_builder.cpp_link_stdlib("stdc++");
+    } else if target_vendor == "apple" {
+        cc_builder.cpp_link_stdlib("c++");
+    }
+    cc_builder.compile("bc7enc");
 
     let bindings = bindgen::Builder::default()
         .clang_arg("-xc++")
