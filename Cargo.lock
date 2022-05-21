@@ -253,7 +253,7 @@ name = "etcpak-sys"
 version = "0.1.0"
 dependencies = [
  "bindgen",
- "cmake",
+ "cc",
 ]
 
 [[package]]

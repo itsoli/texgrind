@@ -1,30 +1,53 @@
-extern crate bindgen;
-extern crate cmake;
-
 use std::env;
 use std::path::PathBuf;
 
-fn main() {
-    let dst = cmake::Config::new("vendor")
-        .build_target("etcpak-static")
-        .build();
-    let mut lib_dir = dst.clone();
-    lib_dir.push("build");
-    lib_dir.push(".");
-    println!("cargo:rustc-link-search=native={}", lib_dir.display());
-    println!("cargo:rustc-link-lib=static=etcpak-static");
-
-    // Link to libstdc++ on GNU
-    let target = env::var("TARGET").unwrap();
-    println!("TARGET={}", target);
-    if target.contains("gnu") {
-        println!("cargo:rustc-link-lib=stdc++");
-    } else if target.contains("apple") {
-        println!("APPLE");
-        println!("cargo:rustc-link-lib=c++");
+fn is_target_feature_supported(feature: &str) -> bool {
+    if let Ok(cfg_target_feature) = env::var("CARGO_CFG_TARGET_FEATURE") {
+        return cfg_target_feature.split(",").any(|x| x == feature);
     }
+    false
+}
 
-    println!("cargo:rerun-if-changed=wrapper.h");
+fn main() {
+    let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap();
+    let target_vendor = env::var("CARGO_CFG_TARGET_VENDOR").unwrap();
+
+    let mut cc_builder = cc::Build::new();
+    cc_builder
+        .cpp(true)
+        .include("vendor/")
+        .files(&[
+            "vendor/Dither.cpp",
+            "vendor/ProcessRGB.cpp",
+            "vendor/Tables.cpp",
+        ])
+        .warnings(false);
+    if target_env == "msvc" {
+        cc_builder.flag("/std:c++11");
+        if is_target_feature_supported("avx2") {
+            cc_builder.flag("/arch:AVX2");
+        }
+    } else {
+        cc_builder
+            .flag("-std=c++11")
+            .flag("-Wno-logical-not-parentheses")
+            .flag("-Wno-shift-overflow");
+        if is_target_feature_supported("fma") {
+            cc_builder.flag("-mfma");
+        }
+        if is_target_feature_supported("sse4.1") {
+            cc_builder.flag("-msse4.1");
+        }
+        if is_target_feature_supported("avx2") {
+            cc_builder.flag("-mavx2");
+        }
+    }
+    if target_env == "gnu" {
+        cc_builder.cpp_link_stdlib("stdc++");
+    } else if target_vendor == "apple" {
+        cc_builder.cpp_link_stdlib("c++");
+    }
+    cc_builder.compile("etcpak");
 
     let bindings = bindgen::Builder::default()
         .clang_arg("-xc++")
@@ -41,5 +64,6 @@ fn main() {
         .write_to_file(out_path.join("bindings.rs"))
         .expect("Could not write bindings");
 
+    println!("cargo:rerun-if-changed=wrapper.h");
     println!("cargo:rerun-if-changed=build.rs");
 }
