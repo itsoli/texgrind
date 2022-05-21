@@ -1,0 +1,11 @@
+[package]
+name = "bc7e-sys"
+version = "0.1.0"
+authors = ["Oliver Paschke <oli.paschke@gmail.com>"]
+edition = "2021"
+
+[dependencies]
+ispc = "^1.0.14"
+
+[build-dependencies]
+ispc = "^1.0.14"

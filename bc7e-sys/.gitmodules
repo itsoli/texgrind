@@ -1,0 +1,4 @@
+[submodule "vendor"]
+	path = bc7e-sys/vendor
+	url = https://github.com/richgel999/bc7enc_rdo.git
+	branch = master

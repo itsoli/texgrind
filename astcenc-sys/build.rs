@@ -4,19 +4,19 @@ extern crate cmake;
 use std::env;
 use std::path::PathBuf;
 
-fn target_isa() -> &'static str {
+fn target_isa() -> Option<&'static str> {
     let cfg_target_feature = env::var("CARGO_CFG_TARGET_FEATURE").unwrap();
     let target_features =  cfg_target_feature.split(",").collect::<Vec<&str>>();
     if target_features.contains(&"avx2") {
-        "avx2"
+        Some("avx2")
     } else if target_features.contains(&"sse4.1") {
-        "sse4.1"
+        Some("sse4.1")
     } else if target_features.contains(&"sse2") {
-        "sse2"
+        Some("sse2")
     } else if target_features.contains(&"neon") {
-        "neon"
+        Some("neon")
     } else {
-        "native"
+        None
     }
 }
 
@@ -25,10 +25,11 @@ fn bool_str(b: bool) -> &'static str {
 }
 
 fn main() {
-    let isa = target_isa();
+    let isa = target_isa().expect("No supported SIMD target ISA");
+    let lib_target = &format!("astcenc-{}-static", isa);
 
     let dst = cmake::Config::new("vendor")
-        .build_target("astcenc-avx2-static")
+        .build_target(lib_target)
         .define("ISA_AVX2", bool_str(isa == "avx2"))
         .define("ISA_SSE41", bool_str(isa == "sse4.1"))
         .define("ISA_SSE2", bool_str(isa == "sse2"))
@@ -36,11 +37,12 @@ fn main() {
         .define("ISA_NATIVE", bool_str(isa == "native"))
         .define("CLI", "OFF")
         .build();
+
     let mut lib_dir = dst.clone();
     lib_dir.push("build");
     lib_dir.push("source");
     println!("cargo:rustc-link-search=native={}", lib_dir.display());
-    println!("cargo:rustc-link-lib=static=astcenc-avx2-static");
+    println!("cargo:rustc-link-lib=static={}", lib_target);
 
     // Link to libstdc++ on GNU
     let target = env::var("TARGET").unwrap();

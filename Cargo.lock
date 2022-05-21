@@ -46,11 +46,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d468802bab17cbc0cc575e9b053f41e72aa36bfa6b7f55e3529ffa43161b97fa"
 
 [[package]]
+name = "bc7e-sys"
+version = "0.1.0"
+dependencies = [
+ "ispc",
+]
+
+[[package]]
 name = "bc7enc-sys"
 version = "0.1.0"
 dependencies = [
  "bindgen",
- "cmake",
+ "cc",
 ]
 
 [[package]]
@@ -257,13 +264,19 @@ checksum = "dd2e7510819d6fbf51a5545c8f922716ecfb14df168a3242f7d33e0239efe6a1"
 
 [[package]]
 name = "fast_image_resize"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6a27e10d03633c082929f07201ba5c6904993d405da26e5ae9fd9bbee406de09"
+checksum = "4dc5ab831bb8158debbb0a4c6f10d1ef518b56932958cdb47e3f52a0284b01a6"
 dependencies = [
  "num-traits",
  "thiserror",
 ]
+
+[[package]]
+name = "gcc"
+version = "0.3.55"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f5f3913fa0bfe7ee1fd8248b6b9f42a5af4b9d65ec2dd2c3c26132b950ecfc2"
 
 [[package]]
 name = "glob"
@@ -306,6 +319,39 @@ checksum = "282a6247722caba404c065016bbfa522806e51714c34f5dfc3e4a3a46fcb4223"
 dependencies = [
  "autocfg",
  "hashbrown",
+]
+
+[[package]]
+name = "ispc"
+version = "1.0.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c302340e3772eaddd658e9f6bac275ffa39b443ddc7ea36a2bb6ad3fbf271820"
+dependencies = [
+ "ispc_compile",
+ "ispc_rt",
+]
+
+[[package]]
+name = "ispc_compile"
+version = "1.0.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2580d392822b21e602f75f0a362cc54611d752586dbdf7c38a6cdc876d94e161"
+dependencies = [
+ "bindgen",
+ "gcc",
+ "libc",
+ "regex",
+ "semver",
+]
+
+[[package]]
+name = "ispc_rt"
+version = "1.0.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b71a57f85a90a65ec7ef6bdb5fe694be8d760deabfe74518398152d279a9aaba"
+dependencies = [
+ "libc",
+ "num_cpus",
 ]
 
 [[package]]
@@ -503,6 +549,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d29ab0c6d3fc0ee92fe66e2d99f700eab17a8d57d1c1d3b748380fb20baa78cd"
 
 [[package]]
+name = "semver"
+version = "1.0.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8cb243bdfdb5936c8dc3c45762a19d12ab4550cdc753bc247637d4ec35a040fd"
+
+[[package]]
 name = "shlex"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -545,6 +597,7 @@ name = "texgrind"
 version = "0.2.0"
 dependencies = [
  "astcenc-sys",
+ "bc7e-sys",
  "bc7enc-sys",
  "clap 3.1.18",
  "etcpak-sys",

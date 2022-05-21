@@ -1,4 +1,4 @@
-use ::bc7enc_sys::{self as sys};
+use ::bc7e_sys::*;
 
 use rayon::prelude::*;
 use std::mem::{size_of, MaybeUninit};
@@ -14,33 +14,33 @@ const BLOCK_SIZE_Y: usize = 4;
 const BLOCK_ENCODE_COUNT: usize = 8 * 2;
 
 pub(crate) struct Bc7Encoder {
-    params: sys::ispc_bc7e_compress_block_params,
+    params: bc7e_compress_block_params,
 }
 
 impl Bc7Encoder {
     pub fn new(quality: f32, perceptual: bool) -> Result<Self, CodecError> {
         let params = unsafe {
-            sys::ispc_bc7e_compress_block_init();
+            bc7e_compress_block_init();
 
-            let mut params = MaybeUninit::<sys::ispc_bc7e_compress_block_params>::uninit();
+            let mut params = MaybeUninit::<bc7e_compress_block_params>::uninit();
             let level_delta: f32 = 100.0 / 7.0;
             if quality < 1.0 * level_delta {
-                sys::ispc_bc7e_compress_block_params_init_ultrafast(
+                bc7e_compress_block_params_init_ultrafast(
                     params.as_mut_ptr(),
                     perceptual,
                 );
             } else if quality < 2.0 * level_delta {
-                sys::ispc_bc7e_compress_block_params_init_veryfast(params.as_mut_ptr(), perceptual);
+                bc7e_compress_block_params_init_veryfast(params.as_mut_ptr(), perceptual);
             } else if quality < 3.0 * level_delta {
-                sys::ispc_bc7e_compress_block_params_init_fast(params.as_mut_ptr(), perceptual);
+                bc7e_compress_block_params_init_fast(params.as_mut_ptr(), perceptual);
             } else if quality < 4.0 * level_delta {
-                sys::ispc_bc7e_compress_block_params_init_basic(params.as_mut_ptr(), perceptual);
+                bc7e_compress_block_params_init_basic(params.as_mut_ptr(), perceptual);
             } else if quality < 5.0 * level_delta {
-                sys::ispc_bc7e_compress_block_params_init_slow(params.as_mut_ptr(), perceptual);
+                bc7e_compress_block_params_init_slow(params.as_mut_ptr(), perceptual);
             } else if quality < 6.0 * level_delta {
-                sys::ispc_bc7e_compress_block_params_init_veryslow(params.as_mut_ptr(), perceptual);
+                bc7e_compress_block_params_init_veryslow(params.as_mut_ptr(), perceptual);
             } else {
-                sys::ispc_bc7e_compress_block_params_init_slowest(params.as_mut_ptr(), perceptual);
+                bc7e_compress_block_params_init_slowest(params.as_mut_ptr(), perceptual);
             }
             params.assume_init()
         };
@@ -54,7 +54,7 @@ impl Bc7Encoder {
             let src_ptr = block.as_ptr();
             let dst_ptr = dst.as_mut_ptr().add(dst_offset);
             let params = &self.params as *const _;
-            sys::ispc_bc7e_compress_blocks(count, dst_ptr, src_ptr, params);
+            bc7e_compress_blocks(count, dst_ptr, src_ptr, params);
         }
     }
 

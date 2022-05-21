@@ -2,6 +2,10 @@
 	path = astcenc-sys/vendor
 	url = https://github.com/ARM-software/astc-encoder.git
 	branch = main
+[submodule "bc7e-sys/vendor"]
+	path = bc7e-sys/vendor
+	url = https://github.com/richgel999/bc7enc_rdo.git
+	branch = master
 [submodule "bc7enc-sys/vendor"]
 	path = bc7enc-sys/vendor
 	url = https://github.com/itsoli/bc7enc_rdo.git
