@@ -23,13 +23,25 @@ fn main() {
         ])
         .warnings(false);
     if target_env == "msvc" {
-        cc_builder.flag("/std:c++11");
+        cc_builder
+            .static_crt(true)
+            .define("_CRT_SECURE_NO_DEPRECATE", None)
+            .define("_CRT_NONSTDC_NO_DEPRECATE", None)
+            .define("WIN32_LEAN_AND_MEAN", None)
+            .define("NOMINMAX", None)
+            .define("_USE_MATH_DEFINES", None);
+        if is_target_feature_supported("fma") {
+            cc_builder.flag("/fp:fast");
+        }
+        if is_target_feature_supported("sse4.1") {
+            cc_builder.define("__SSE4_1__", None);
+        }
         if is_target_feature_supported("avx2") {
             cc_builder.flag("/arch:AVX2");
         }
     } else {
         cc_builder
-            .flag("-std=c++11")
+            .flag("-std=c++14")
             .flag("-Wno-logical-not-parentheses")
             .flag("-Wno-shift-overflow");
         if is_target_feature_supported("fma") {
@@ -51,7 +63,7 @@ fn main() {
 
     let bindings = bindgen::Builder::default()
         .clang_arg("-xc++")
-        .clang_arg("-std=c++11")
+        .clang_arg("-std=c++14")
         .header("wrapper.h")
         .allowlist_function("CompressEtc[12].*")
         .allowlist_recursively(true)

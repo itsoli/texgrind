@@ -18,9 +18,9 @@ fn main() {
         ])
         .warnings(false);
     if target_env == "msvc" {
-        cc_builder.flag("/std:c++11");
+        cc_builder.static_crt(true);
     } else {
-        cc_builder.flag("-std=c++11");
+        cc_builder.flag("-std=c++14");
     }
     if target_env == "gnu" {
         cc_builder.cpp_link_stdlib("stdc++");
@@ -31,7 +31,7 @@ fn main() {
 
     let bindings = bindgen::Builder::default()
         .clang_arg("-xc++")
-        .clang_arg("-std=c++11")
+        .clang_arg("-std=c++14")
         .header("wrapper.h")
         .allowlist_type("rgbcx.*")
         .allowlist_function("rgbcx.*")

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 fn target_isa() -> Option<&'static str> {
     let cfg_target_feature = env::var("CARGO_CFG_TARGET_FEATURE").unwrap();
-    let target_features =  cfg_target_feature.split(",").collect::<Vec<&str>>();
+    let target_features = cfg_target_feature.split(",").collect::<Vec<&str>>();
     if target_features.contains(&"avx2") {
         Some("avx2")
     } else if target_features.contains(&"sse4.1") {
@@ -21,40 +21,51 @@ fn target_isa() -> Option<&'static str> {
 }
 
 fn bool_str(b: bool) -> &'static str {
-    if b { "ON" } else { "OFF" }
+    if b {
+        "ON"
+    } else {
+        "OFF"
+    }
 }
 
 fn main() {
+    let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap();
+    let target_vendor = env::var("CARGO_CFG_TARGET_VENDOR").unwrap();
+
     let isa = target_isa().expect("No supported SIMD target ISA");
     let lib_target = &format!("astcenc-{}-static", isa);
 
-    let dst = cmake::Config::new("vendor")
+    let mut cmake_config = cmake::Config::new("vendor");
+    cmake_config
         .build_target(lib_target)
         .define("ISA_AVX2", bool_str(isa == "avx2"))
         .define("ISA_SSE41", bool_str(isa == "sse4.1"))
         .define("ISA_SSE2", bool_str(isa == "sse2"))
         .define("ISA_NEON", bool_str(isa == "neon"))
         .define("ISA_NATIVE", bool_str(isa == "native"))
-        .define("CLI", "OFF")
-        .build();
+        .define("CLI", "OFF");
+    if target_env == "msvc" {
+        cmake_config
+            .static_crt(true)
+            .configure_arg("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded");
+    }
+    let dst = cmake_config.build();
 
     let mut lib_dir = dst.clone();
     lib_dir.push("build");
-    lib_dir.push("source");
+    lib_dir.push("Source");
+    if target_env == "msvc" {
+        lib_dir.push(cmake_config.get_profile());
+    }
     println!("cargo:rustc-link-search=native={}", lib_dir.display());
     println!("cargo:rustc-link-lib=static={}", lib_target);
 
     // Link to libstdc++ on GNU
-    let target = env::var("TARGET").unwrap();
-    println!("TARGET={}", target);
-    if target.contains("gnu") {
+    if target_env == "gnu" {
         println!("cargo:rustc-link-lib=stdc++");
-    } else if target.contains("apple") {
-        println!("APPLE");
+    } else if target_vendor == "apple" {
         println!("cargo:rustc-link-lib=c++");
     }
-
-    println!("cargo:rerun-if-changed=wrapper.h");
 
     let bindings = bindgen::Builder::default()
         .clang_arg("-xc++")
@@ -72,5 +83,6 @@ fn main() {
         .write_to_file(out_path.join("bindings.rs"))
         .expect("Could not write bindings");
 
+    println!("cargo:rerun-if-changed=wrapper.h");
     println!("cargo:rerun-if-changed=build.rs");
 }

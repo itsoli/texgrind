@@ -14,18 +14,18 @@ use crate::types::{BlockSize, Dimensions};
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 #[repr(u32)]
 enum Error {
-    // Success = sys::astcenc_error_ASTCENC_SUCCESS,
-    OutOfMemory = sys::astcenc_error_ASTCENC_ERR_OUT_OF_MEM,
-    BadCpuFloat = sys::astcenc_error_ASTCENC_ERR_BAD_CPU_FLOAT,
-    BadCpuIsa = sys::astcenc_error_ASTCENC_ERR_BAD_CPU_ISA,
-    BadParam = sys::astcenc_error_ASTCENC_ERR_BAD_PARAM,
-    BadBlockSize = sys::astcenc_error_ASTCENC_ERR_BAD_BLOCK_SIZE,
-    BadProfile = sys::astcenc_error_ASTCENC_ERR_BAD_PROFILE,
-    BadQuality = sys::astcenc_error_ASTCENC_ERR_BAD_QUALITY,
-    BadSwizzle = sys::astcenc_error_ASTCENC_ERR_BAD_SWIZZLE,
-    BadFlags = sys::astcenc_error_ASTCENC_ERR_BAD_FLAGS,
-    BadContext = sys::astcenc_error_ASTCENC_ERR_BAD_CONTEXT,
-    NotImplemented = sys::astcenc_error_ASTCENC_ERR_NOT_IMPLEMENTED,
+    // Success = sys::astcenc_error_ASTCENC_SUCCESS as u32,
+    OutOfMemory = sys::astcenc_error_ASTCENC_ERR_OUT_OF_MEM as u32,
+    BadCpuFloat = sys::astcenc_error_ASTCENC_ERR_BAD_CPU_FLOAT as u32,
+    BadCpuIsa = sys::astcenc_error_ASTCENC_ERR_BAD_CPU_ISA as u32,
+    BadParam = sys::astcenc_error_ASTCENC_ERR_BAD_PARAM as u32,
+    BadBlockSize = sys::astcenc_error_ASTCENC_ERR_BAD_BLOCK_SIZE as u32,
+    BadProfile = sys::astcenc_error_ASTCENC_ERR_BAD_PROFILE as u32,
+    BadQuality = sys::astcenc_error_ASTCENC_ERR_BAD_QUALITY as u32,
+    BadSwizzle = sys::astcenc_error_ASTCENC_ERR_BAD_SWIZZLE as u32,
+    BadFlags = sys::astcenc_error_ASTCENC_ERR_BAD_FLAGS as u32,
+    BadContext = sys::astcenc_error_ASTCENC_ERR_BAD_CONTEXT as u32,
+    NotImplemented = sys::astcenc_error_ASTCENC_ERR_NOT_IMPLEMENTED as u32,
     Unknown = u32::MAX,
 }
 
@@ -120,13 +120,13 @@ macro_rules! execute {
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 #[repr(u32)]
 pub enum SwizzleSelector {
-    Red = sys::astcenc_swz_ASTCENC_SWZ_R,
-    Green = sys::astcenc_swz_ASTCENC_SWZ_G,
-    Blue = sys::astcenc_swz_ASTCENC_SWZ_B,
-    Alpha = sys::astcenc_swz_ASTCENC_SWZ_A,
-    Zero = sys::astcenc_swz_ASTCENC_SWZ_0,
-    One = sys::astcenc_swz_ASTCENC_SWZ_1,
-    Z = sys::astcenc_swz_ASTCENC_SWZ_Z,
+    Red = sys::astcenc_swz_ASTCENC_SWZ_R as u32,
+    Green = sys::astcenc_swz_ASTCENC_SWZ_G as u32,
+    Blue = sys::astcenc_swz_ASTCENC_SWZ_B as u32,
+    Alpha = sys::astcenc_swz_ASTCENC_SWZ_A as u32,
+    Zero = sys::astcenc_swz_ASTCENC_SWZ_0 as u32,
+    One = sys::astcenc_swz_ASTCENC_SWZ_1 as u32,
+    Z = sys::astcenc_swz_ASTCENC_SWZ_Z as u32,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
