@@ -1,9 +1,9 @@
 use crate::types::{ColorSpace, PixelFormat, ResizeFilter};
 
 use clap::{self, ArgEnum, Parser};
-use std::{error, fmt, result};
 use std::path::PathBuf;
 use std::str::FromStr;
+use std::{error, fmt, result};
 
 #[derive(Debug)]
 pub enum Error {
@@ -17,6 +17,111 @@ impl fmt::Display for Error {
         use self::Error::*;
         match self {
             InvalidEnumStringValue => write!(fmt, "Invalid enum string value"),
+        }
+    }
+}
+
+impl ArgEnum for PixelFormat {
+    /// All possible argument values, in display order.
+    fn value_variants<'a>() -> &'a [Self] {
+        use PixelFormat::*;
+        const VALUES: [PixelFormat; 41] = [
+            // Rgba8Unorm,
+            // Rgba8UnormSrgb
+            Astc4x4,
+            Astc4x4Srgb,
+            Astc5x4,
+            Astc5x4Srgb,
+            Astc5x5,
+            Astc5x5Srgb,
+            Astc6x5,
+            Astc6x5Srgb,
+            Astc6x6,
+            Astc6x6Srgb,
+            Astc8x5,
+            Astc8x5Srgb,
+            Astc8x6,
+            Astc8x6Srgb,
+            Astc8x8,
+            Astc8x8Srgb,
+            Astc10x5,
+            Astc10x5Srgb,
+            Astc10x6,
+            Astc10x6Srgb,
+            Astc10x8,
+            Astc10x8Srgb,
+            Astc10x10,
+            Astc10x10Srgb,
+            Astc12x10,
+            Astc12x10Srgb,
+            Astc12x12,
+            Astc12x12Srgb,
+            Bc1,
+            Bc1Srgb,
+            Bc3,
+            Bc3Srgb,
+            Bc4,
+            Bc5,
+            Bc7,
+            Bc7Srgb,
+            EtcRgb8,
+            Etc2Rgb8,
+            Etc2Rgb8Srgb,
+            Etc2Rgba8,
+            Etc2Rgba8Srgb,
+        ];
+        &VALUES
+    }
+
+    /// The canonical argument value.
+    ///
+    /// The value is `None` for skipped variants.
+    fn to_possible_value<'a>(&self) -> Option<clap::PossibleValue<'a>> {
+        use PixelFormat::*;
+        match self {
+            Rgba8Unorm => Some(clap::PossibleValue::new("rgba8-unorm")),
+            Rgba8UnormSrgb => Some(clap::PossibleValue::new("rgba8-unorm-srgb")),
+            Astc4x4 => Some(clap::PossibleValue::new("astc4x4")),
+            Astc4x4Srgb => Some(clap::PossibleValue::new("astc4x4-srgb")),
+            Astc5x4 => Some(clap::PossibleValue::new("astc5x4")),
+            Astc5x4Srgb => Some(clap::PossibleValue::new("astc5x4-srgb")),
+            Astc5x5 => Some(clap::PossibleValue::new("astc5x5")),
+            Astc5x5Srgb => Some(clap::PossibleValue::new("astc5x5-srgb")),
+            Astc6x5 => Some(clap::PossibleValue::new("astc6x5")),
+            Astc6x5Srgb => Some(clap::PossibleValue::new("astc6x5-srgb")),
+            Astc6x6 => Some(clap::PossibleValue::new("astc6x6")),
+            Astc6x6Srgb => Some(clap::PossibleValue::new("astc6x6-srgb")),
+            Astc8x5 => Some(clap::PossibleValue::new("astc8x5")),
+            Astc8x5Srgb => Some(clap::PossibleValue::new("astc8x5-srgb")),
+            Astc8x6 => Some(clap::PossibleValue::new("astc8x6")),
+            Astc8x6Srgb => Some(clap::PossibleValue::new("astc8x6-srgb")),
+            Astc8x8 => Some(clap::PossibleValue::new("astc8x8")),
+            Astc8x8Srgb => Some(clap::PossibleValue::new("astc8x8-srgb")),
+            Astc10x5 => Some(clap::PossibleValue::new("astc10x5")),
+            Astc10x5Srgb => Some(clap::PossibleValue::new("astc10x5-srgb")),
+            Astc10x6 => Some(clap::PossibleValue::new("astc10x6")),
+            Astc10x6Srgb => Some(clap::PossibleValue::new("astc10x6-srgb")),
+            Astc10x8 => Some(clap::PossibleValue::new("astc10x8")),
+            Astc10x8Srgb => Some(clap::PossibleValue::new("astc10x8-srgb")),
+            Astc10x10 => Some(clap::PossibleValue::new("astc10x10")),
+            Astc10x10Srgb => Some(clap::PossibleValue::new("astc10x10-srgb")),
+            Astc12x10 => Some(clap::PossibleValue::new("astc12x10")),
+            Astc12x10Srgb => Some(clap::PossibleValue::new("astc12x10-srgb")),
+            Astc12x12 => Some(clap::PossibleValue::new("astc12x12")),
+            Astc12x12Srgb => Some(clap::PossibleValue::new("astc12x12-srgb")),
+            Bc1 => Some(clap::PossibleValue::new("bc1")),
+            Bc1Srgb => Some(clap::PossibleValue::new("bc1-srgb")),
+            Bc3 => Some(clap::PossibleValue::new("bc3")),
+            Bc3Srgb => Some(clap::PossibleValue::new("bc3-srgb")),
+            Bc4 => Some(clap::PossibleValue::new("bc4")),
+            Bc5 => Some(clap::PossibleValue::new("bc5")),
+            Bc7 => Some(clap::PossibleValue::new("bc7")),
+            Bc7Srgb => Some(clap::PossibleValue::new("bc7-srgb")),
+            EtcRgb8 => Some(clap::PossibleValue::new("etc-rgb8")),
+            Etc2Rgb8 => Some(clap::PossibleValue::new("etc2-rgb8")),
+            Etc2Rgb8Srgb => Some(clap::PossibleValue::new("etc2-rgb8-srgb")),
+            Etc2Rgba8 => Some(clap::PossibleValue::new("etc2-rgba8")),
+            Etc2Rgba8Srgb => Some(clap::PossibleValue::new("etc2-rgba8-srgb")),
         }
     }
 }

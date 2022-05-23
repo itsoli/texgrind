@@ -2,7 +2,7 @@ use clap::ArgEnum;
 use fast_image_resize as resize;
 
 /// Resizing filter to use.
-#[derive(ArgEnum, Copy, Clone, Debug, Eq, PartialEq)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 // #[allow(non_camel_case_types)]
 pub enum PixelFormat {
