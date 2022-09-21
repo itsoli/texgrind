@@ -44,6 +44,9 @@ fn main() {
             .flag("-std=c++14")
             .flag("-Wno-logical-not-parentheses")
             .flag("-Wno-shift-overflow");
+        if is_target_feature_supported("bmi1") {
+            cc_builder.flag("-mbmi");
+        }
         if is_target_feature_supported("fma") {
             cc_builder.flag("-mfma");
         }

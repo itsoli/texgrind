@@ -28,3 +28,13 @@ ISPC must be compiled with architectures x86 and arm enabled. Using Homebrew thi
 brew edit ispc
 brew reinstall --build-from-source ispc
 ```
+
+## Compile x86_64-unknown-linux-gnu via Docker
+
+```
+docker run -it --privileged -v $HOME:/src -w /src archlinux:base-devel
+pacman -Syu
+pacman -S cmake ispc rustup
+rustup toolchain install stable-x86_64-unknown-linux-gnu
+cargo build --target x86_64-unknown-linux-gnu -r
+```
