@@ -5,7 +5,7 @@ authors = ["Oliver Paschke <oli.paschke@gmail.com>"]
 edition = "2021"
 
 [dependencies]
-ispc = "^1.0.14"
+ispc = "^1.1.0"
 
 [build-dependencies]
-ispc = "^1.0.14"
+ispc = "^1.1.0"

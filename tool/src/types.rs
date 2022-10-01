@@ -1,4 +1,4 @@
-use clap::ArgEnum;
+use clap::ValueEnum;
 use fast_image_resize as resize;
 
 /// Resizing filter to use.
@@ -146,7 +146,7 @@ pub enum CompressionFormat {
     Etc2,
 }
 
-#[derive(ArgEnum, Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
 pub enum ColorSpace {
     /// linear color
     Linear,
@@ -321,7 +321,7 @@ impl PixelFormat {
 }
 
 /// Resizing filter to use.
-#[derive(ArgEnum, Copy, Clone, Debug, Eq, PartialEq)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, ValueEnum)]
 #[non_exhaustive]
 pub enum ResizeFilter {
     /// Nearest neighbor filter
