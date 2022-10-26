@@ -26,7 +26,7 @@ pub fn decode_rgba8<R: io::Read>(read: &mut R, color_space: Option<ColorSpace>) 
         let mut src_buffer = Vec::new();
         read.read_to_end(&mut src_buffer)?;
         let mut src =
-            wuffs_base__ptr_u8__reader_(src_buffer.as_mut_ptr(), src_buffer.len() as u64, true);
+            wuffs_base__ptr_u8__reader_(src_buffer.as_mut_ptr(), src_buffer.len(), true);
 
         let decoder = wuffs_png__decoder__alloc();
         if decoder.is_null() {
@@ -75,12 +75,12 @@ pub fn decode_rgba8<R: io::Read>(read: &mut R, color_space: Option<ColorSpace>) 
         let mut workbuf_buffer = Vec::<u8>::with_capacity(workbuf_len as usize);
         workbuf_buffer.set_len(workbuf_len as usize);
         let workbuf_slice =
-            wuffs_base__make_slice_u8_(workbuf_buffer.as_mut_ptr(), workbuf_buffer.len() as u64);
+            wuffs_base__make_slice_u8_(workbuf_buffer.as_mut_ptr(), workbuf_buffer.len());
 
         let mut output = Image::new_2d(width, height, pixel_format)?;
         let output_slice = wuffs_base__make_slice_u8_(
             output.mut_view().as_mut_slice().as_mut_ptr(),
-            output.view().byte_len() as u64,
+            output.view().byte_len(),
         );
 
         let mut pixel_buffer = MaybeUninit::<wuffs_base__pixel_buffer>::uninit();

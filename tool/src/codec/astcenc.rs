@@ -290,7 +290,7 @@ impl Context {
             image.as_sys(),
             &swizzle.into_sys(),
             dst.as_mut_ptr(),
-            dst.len() as sys::size_t,
+            dst.len(),
             thread_index as std::os::raw::c_uint
         )?;
         Ok(())

@@ -1,4 +1,4 @@
-use ::etcpak_sys::{self as sys, CompressEtc1Rgb, CompressEtc2Rgb, CompressEtc2Rgba};
+use ::etcpak_sys::{CompressEtc1Rgb, CompressEtc2Rgb, CompressEtc2Rgba};
 
 use rayon::prelude::*;
 use std::cmp;
@@ -52,7 +52,7 @@ unsafe fn compress_etc_rgb(src: *const u8, dst: *mut u8, blocks: usize, width: u
         src as *const u32,
         dst as *mut u64,
         blocks as u32,
-        width as sys::size_t,
+        width,
     );
 }
 
@@ -61,7 +61,7 @@ unsafe fn compress_etc2_rgb(src: *const u8, dst: *mut u8, blocks: usize, width: 
         src as *const u32,
         dst as *mut u64,
         blocks as u32,
-        width as sys::size_t,
+        width,
         USE_HEURISTICS,
     );
 }
@@ -71,7 +71,7 @@ unsafe fn compress_etc2_rgba(src: *const u8, dst: *mut u8, blocks: usize, width:
         src as *const u32,
         dst as *mut u64,
         blocks as u32,
-        width as sys::size_t,
+        width,
         USE_HEURISTICS,
     );
 }
