@@ -2,7 +2,7 @@ use fast_image_resize as resize;
 use std::{cmp, error, fmt, io, mem, result, slice};
 
 use crate::types::{Dimensions, PixelFormat};
-use crate::util::{pad_to, calc_num_mipmap_levels};
+use crate::util::{calc_num_mipmap_levels, pad_to};
 
 #[derive(Debug)]
 pub enum ImageError {
@@ -141,7 +141,7 @@ impl<'a> ImageViewMut<'a> {
     }
 
     // todo: visibility imageops only, result
-    pub(in crate) fn set_format(&mut self, nformat: PixelFormat) -> Result<()> {
+    pub(crate) fn set_format(&mut self, nformat: PixelFormat) -> Result<()> {
         if self.format.base_format() != nformat.base_format() {
             panic!("incompatible format");
         }

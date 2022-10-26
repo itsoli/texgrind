@@ -48,12 +48,7 @@ impl TryFrom<PixelFormat> for EtcFormat {
 const USE_HEURISTICS: bool = true;
 
 unsafe fn compress_etc_rgb(src: *const u8, dst: *mut u8, blocks: usize, width: usize) {
-    CompressEtc1Rgb(
-        src as *const u32,
-        dst as *mut u64,
-        blocks as u32,
-        width,
-    );
+    CompressEtc1Rgb(src as *const u32, dst as *mut u64, blocks as u32, width);
 }
 
 unsafe fn compress_etc2_rgb(src: *const u8, dst: *mut u8, blocks: usize, width: usize) {

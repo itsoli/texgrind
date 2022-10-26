@@ -18,15 +18,17 @@ fn check_wuffs_status(status: wuffs_base__status__struct) -> Result<()> {
         return Ok(());
     }
     let cstr = unsafe { CStr::from_ptr(status.repr) };
-    Err(ImageError::WuffsError(format!("{}", cstr.to_str().unwrap())))
+    Err(ImageError::WuffsError(format!(
+        "{}",
+        cstr.to_str().unwrap()
+    )))
 }
 
 pub fn decode_rgba8<R: io::Read>(read: &mut R, color_space: Option<ColorSpace>) -> Result<Image> {
     unsafe {
         let mut src_buffer = Vec::new();
         read.read_to_end(&mut src_buffer)?;
-        let mut src =
-            wuffs_base__ptr_u8__reader_(src_buffer.as_mut_ptr(), src_buffer.len(), true);
+        let mut src = wuffs_base__ptr_u8__reader_(src_buffer.as_mut_ptr(), src_buffer.len(), true);
 
         let decoder = wuffs_png__decoder__alloc();
         if decoder.is_null() {
@@ -55,7 +57,9 @@ pub fn decode_rgba8<R: io::Read>(read: &mut R, color_space: Option<ColorSpace>) 
         let height = wuffs_base__pixel_config__height_(&image_config.pixcfg);
         let num_pixels = width as usize * height as usize;
         if num_pixels > usize::MAX / 4 {
-            return Err(ImageError::WuffsError(format!("excessive image dimensions")));
+            return Err(ImageError::WuffsError(format!(
+                "excessive image dimensions"
+            )));
         }
 
         // Override the image's native pixel format to be RGBA_NONPREMUL
@@ -69,7 +73,9 @@ pub fn decode_rgba8<R: io::Read>(read: &mut R, color_space: Option<ColorSpace>) 
 
         let workbuf_len = wuffs_png__decoder__workbuf_len(decoder).max_incl;
         if workbuf_len > usize::MAX as u64 {
-            return Err(ImageError::WuffsError(format!("excessive working buffer length")));
+            return Err(ImageError::WuffsError(format!(
+                "excessive working buffer length"
+            )));
         }
 
         let mut workbuf_buffer = Vec::<u8>::with_capacity(workbuf_len as usize);

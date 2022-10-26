@@ -55,7 +55,14 @@ pub struct BlockIterator {
 }
 
 impl BlockIterator {
-    pub fn new(stride: u32, width: u32, height: u32, block_x: u32, block_y: u32, start: u32) -> Self {
+    pub fn new(
+        stride: u32,
+        width: u32,
+        height: u32,
+        block_x: u32,
+        block_y: u32,
+        start: u32,
+    ) -> Self {
         let block_count_x = (width + block_x - 1) / block_x;
         let block_count_y = (height + block_y - 1) / block_y;
 

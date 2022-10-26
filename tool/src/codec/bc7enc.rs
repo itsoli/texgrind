@@ -25,10 +25,7 @@ impl Bc7Encoder {
             let mut params = MaybeUninit::<bc7e_compress_block_params>::uninit();
             let level_delta: f32 = 100.0 / 7.0;
             if quality < 1.0 * level_delta {
-                bc7e_compress_block_params_init_ultrafast(
-                    params.as_mut_ptr(),
-                    perceptual,
-                );
+                bc7e_compress_block_params_init_ultrafast(params.as_mut_ptr(), perceptual);
             } else if quality < 2.0 * level_delta {
                 bc7e_compress_block_params_init_veryfast(params.as_mut_ptr(), perceptual);
             } else if quality < 3.0 * level_delta {

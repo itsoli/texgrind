@@ -3,8 +3,8 @@ use crate::image::{Image, ImageKind};
 use crate::io::Writer;
 use crate::util::align_to;
 
-use std::{cmp, error, fmt, io};
 use std::result::Result;
+use std::{cmp, error, fmt, io};
 
 /// identifier + header elements (not including key value meta-data pairs)
 const KTX_HEADER_LENGTH: usize = 12 + 13 * 4;
