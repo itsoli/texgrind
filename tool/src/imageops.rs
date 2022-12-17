@@ -1,6 +1,5 @@
 use core::num::NonZeroU32;
 use fast_image_resize as resize;
-use fast_srgb8;
 
 use crate::image::{Image, ImageError, ImageView, ImageViewMut, Result};
 use crate::types::{Dimensions, PixelFormat, ResizeFilter};
@@ -73,20 +72,18 @@ fn resize_rgba8_internal(
     output: &mut ImageViewMut,
     filter: ResizeFilter,
 ) -> Result<()> {
-    let src = resize::ImageView::from_buffer(
+    let src = resize::ImageView::<resize::pixels::U8x4>::from_buffer(
         NonZeroU32::new(input.width()).unwrap(),
         NonZeroU32::new(input.height()).unwrap(),
         input.as_slice(),
-        resize::PixelType::U8x4,
     )?;
-    let mut dst = resize::ImageViewMut::from_buffer(
+    let dst = resize::ImageViewMut::<resize::pixels::U8x4>::from_buffer(
         NonZeroU32::new(output.width()).unwrap(),
         NonZeroU32::new(output.height()).unwrap(),
         output.as_mut_slice(),
-        resize::PixelType::U8x4,
     )?;
     resize::Resizer::new(filter.into())
-        .resize(&src, &mut dst)
+        .resize(&src.into(), &mut dst.into())
         .unwrap();
 
     Ok(())
@@ -118,29 +115,28 @@ pub fn resize_rgba8_in(
 
 pub fn multiply_alpha_inplace(input: &mut ImageViewMut) -> Result<()> {
     ensure_2d_rgba8(input.dimensions(), input.format())?;
-    let mut image = resize::ImageViewMut::from_buffer(
+    let image = resize::ImageViewMut::<resize::pixels::U8x4>::from_buffer(
         NonZeroU32::new(input.width()).unwrap(),
         NonZeroU32::new(input.height()).unwrap(),
         input.as_mut_slice(),
-        resize::PixelType::U8x4,
+        // resize::PixelType::U8x4,
     )?;
     let alpha_mul_div = resize::MulDiv::default();
     // todo: error
-    alpha_mul_div.multiply_alpha_inplace(&mut image).unwrap();
+    alpha_mul_div.multiply_alpha_inplace(&mut image.into()).unwrap();
     Ok(())
 }
 
 pub fn divide_alpha_inplace(input: &mut ImageViewMut) -> Result<()> {
     ensure_2d_rgba8(input.dimensions(), input.format())?;
-    let mut image = resize::ImageViewMut::from_buffer(
+    let image = resize::ImageViewMut::<resize::pixels::U8x4>::from_buffer(
         NonZeroU32::new(input.width()).unwrap(),
         NonZeroU32::new(input.height()).unwrap(),
         input.as_mut_slice(),
-        resize::PixelType::U8x4,
     )?;
     let alpha_mul_div = resize::MulDiv::default();
     // todo: error
-    alpha_mul_div.divide_alpha_inplace(&mut image).unwrap();
+    alpha_mul_div.divide_alpha_inplace(&mut image.into()).unwrap();
     Ok(())
 }
 

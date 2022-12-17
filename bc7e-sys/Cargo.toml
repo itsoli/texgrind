@@ -8,4 +8,4 @@ edition = "2021"
 ispc = "^1.1.0"
 
 [build-dependencies]
-ispc = "^1.1.0"
+ispc = "^2.0.0"

@@ -15,17 +15,17 @@ use crate::types::{BlockSize, Dimensions};
 #[repr(u32)]
 enum Error {
     // Success = sys::astcenc_error_ASTCENC_SUCCESS as u32,
-    OutOfMemory = sys::astcenc_error_ASTCENC_ERR_OUT_OF_MEM as u32,
-    BadCpuFloat = sys::astcenc_error_ASTCENC_ERR_BAD_CPU_FLOAT as u32,
-    BadCpuIsa = sys::astcenc_error_ASTCENC_ERR_BAD_CPU_ISA as u32,
-    BadParam = sys::astcenc_error_ASTCENC_ERR_BAD_PARAM as u32,
-    BadBlockSize = sys::astcenc_error_ASTCENC_ERR_BAD_BLOCK_SIZE as u32,
-    BadProfile = sys::astcenc_error_ASTCENC_ERR_BAD_PROFILE as u32,
-    BadQuality = sys::astcenc_error_ASTCENC_ERR_BAD_QUALITY as u32,
-    BadSwizzle = sys::astcenc_error_ASTCENC_ERR_BAD_SWIZZLE as u32,
-    BadFlags = sys::astcenc_error_ASTCENC_ERR_BAD_FLAGS as u32,
-    BadContext = sys::astcenc_error_ASTCENC_ERR_BAD_CONTEXT as u32,
-    NotImplemented = sys::astcenc_error_ASTCENC_ERR_NOT_IMPLEMENTED as u32,
+    OutOfMemory = sys::astcenc_error_ASTCENC_ERR_OUT_OF_MEM,
+    BadCpuFloat = sys::astcenc_error_ASTCENC_ERR_BAD_CPU_FLOAT,
+    BadCpuIsa = sys::astcenc_error_ASTCENC_ERR_BAD_CPU_ISA,
+    BadParam = sys::astcenc_error_ASTCENC_ERR_BAD_PARAM,
+    BadBlockSize = sys::astcenc_error_ASTCENC_ERR_BAD_BLOCK_SIZE,
+    BadProfile = sys::astcenc_error_ASTCENC_ERR_BAD_PROFILE,
+    BadQuality = sys::astcenc_error_ASTCENC_ERR_BAD_QUALITY,
+    BadSwizzle = sys::astcenc_error_ASTCENC_ERR_BAD_SWIZZLE,
+    BadFlags = sys::astcenc_error_ASTCENC_ERR_BAD_FLAGS,
+    BadContext = sys::astcenc_error_ASTCENC_ERR_BAD_CONTEXT,
+    NotImplemented = sys::astcenc_error_ASTCENC_ERR_NOT_IMPLEMENTED,
     Unknown = u32::MAX,
 }
 
@@ -120,13 +120,13 @@ macro_rules! execute {
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 #[repr(u32)]
 pub enum SwizzleSelector {
-    Red = sys::astcenc_swz_ASTCENC_SWZ_R as u32,
-    Green = sys::astcenc_swz_ASTCENC_SWZ_G as u32,
-    Blue = sys::astcenc_swz_ASTCENC_SWZ_B as u32,
-    Alpha = sys::astcenc_swz_ASTCENC_SWZ_A as u32,
-    Zero = sys::astcenc_swz_ASTCENC_SWZ_0 as u32,
-    One = sys::astcenc_swz_ASTCENC_SWZ_1 as u32,
-    Z = sys::astcenc_swz_ASTCENC_SWZ_Z as u32,
+    Red = sys::astcenc_swz_ASTCENC_SWZ_R,
+    Green = sys::astcenc_swz_ASTCENC_SWZ_G,
+    Blue = sys::astcenc_swz_ASTCENC_SWZ_B,
+    Alpha = sys::astcenc_swz_ASTCENC_SWZ_A,
+    Zero = sys::astcenc_swz_ASTCENC_SWZ_0,
+    One = sys::astcenc_swz_ASTCENC_SWZ_1,
+    Z = sys::astcenc_swz_ASTCENC_SWZ_Z,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -259,7 +259,7 @@ impl Context {
             block_x as u32,
             block_y as u32,
             block_z as u32,
-            f32::max(0.0, f32::min(100.0, quality)),
+            quality.clamp(0.0, 100.0),
             0,
             config.assume_init_mut()
         )?;
@@ -310,9 +310,9 @@ impl Image {
     pub fn new(dim: Dimensions, data_type: ComponentFormat, data: &[&[u8]]) -> Self {
         let (dim_x, dim_y, dim_z) = dim.to_tuple(1);
         Self(sys::astcenc_image {
-            dim_x: dim_x as u32,
-            dim_y: dim_y as u32,
-            dim_z: dim_z as u32,
+            dim_x,
+            dim_y,
+            dim_z,
             data_type: data_type.into(),
             data: data.as_ptr() as *mut _,
         })
@@ -374,7 +374,7 @@ impl Destination {
         }
     }
 
-    fn as_mut_slice(&self) -> &mut [u8] {
+    fn as_mut_slice(&mut self) -> &mut [u8] {
         unsafe { std::slice::from_raw_parts_mut(self.data, self.len) }
     }
 }
