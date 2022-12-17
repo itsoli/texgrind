@@ -96,6 +96,7 @@ impl EtcEncoder {
             EtcFormat::Etc2Rgba => compress_etc2_rgba,
         };
 
+        #[allow(clippy::identity_op)]
         for src_offset in BlockIterator::new(
             bytes_per_pixel as u32,
             width as u32,
@@ -134,7 +135,7 @@ impl Encoder for EtcEncoder {
     ) -> result::Result<(), CodecError> {
         let (width, height) = match dim {
             Dimensions::D2(x, y) => Ok((x as usize, y as usize)),
-            _ => Err(CodecError::Specific(format!("ETC supports only 2d"))),
+            _ => Err(CodecError::Specific("ETC supports only 2d".to_string())),
         }?;
 
         let bytes_per_pixel = 4; // 4-byte rgba source color

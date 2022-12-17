@@ -123,7 +123,9 @@ pub fn multiply_alpha_inplace(input: &mut ImageViewMut) -> Result<()> {
     )?;
     let alpha_mul_div = resize::MulDiv::default();
     // todo: error
-    alpha_mul_div.multiply_alpha_inplace(&mut image.into()).unwrap();
+    alpha_mul_div
+        .multiply_alpha_inplace(&mut image.into())
+        .unwrap();
     Ok(())
 }
 
@@ -136,7 +138,9 @@ pub fn divide_alpha_inplace(input: &mut ImageViewMut) -> Result<()> {
     )?;
     let alpha_mul_div = resize::MulDiv::default();
     // todo: error
-    alpha_mul_div.divide_alpha_inplace(&mut image.into()).unwrap();
+    alpha_mul_div
+        .divide_alpha_inplace(&mut image.into())
+        .unwrap();
     Ok(())
 }
 

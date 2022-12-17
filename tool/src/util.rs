@@ -30,7 +30,7 @@ pub fn map_range(from_val: f32, min_from: f32, max_from: f32, min_to: f32, max_t
     let from_len = max_from - min_from + 1.0;
     let to_len = max_to - min_to + 1.0;
     let result = ((from_val - min_from) / from_len) * to_len + min_to;
-    result.max(min_to).min(max_to)
+    result.clamp(min_to, max_to)
 }
 
 pub fn calc_num_mipmap_levels(width: u32, height: u32, depth: u32) -> u32 {
@@ -91,7 +91,7 @@ impl Iterator for BlockIterator {
         while self.by < self.block_count_y {
             while self.bx < self.block_count_x {
                 while self.iy < self.block_y {
-                    while self.ix < self.block_x {
+                    if self.ix < self.block_x {
                         let offset_start = cmp::min(
                             self.y_max,
                             (self.by * self.block_x + self.iy) * self.x_stride,

@@ -161,7 +161,7 @@ impl FromStr for Sign {
             .iter()
             .find(|v| v.to_possible_value().unwrap().get_name() == s)
             .cloned()
-            .ok_or_else(|| Error::InvalidEnumStringValue)
+            .ok_or(Error::InvalidEnumStringValue)
     }
 }
 

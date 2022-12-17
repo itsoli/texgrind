@@ -288,13 +288,29 @@ impl PixelFormat {
 
     pub fn is_srgb(self) -> bool {
         use PixelFormat::*;
-        match self {
-            Rgba8UnormSrgb | Astc4x4Srgb | Astc5x4Srgb | Astc5x5Srgb | Astc6x5Srgb
-            | Astc6x6Srgb | Astc8x5Srgb | Astc8x6Srgb | Astc8x8Srgb | Astc10x5Srgb
-            | Astc10x6Srgb | Astc10x8Srgb | Astc10x10Srgb | Astc12x10Srgb | Astc12x12Srgb
-            | Bc1Srgb | Bc3Srgb | Bc7Srgb | Etc2Rgb8Srgb | Etc2Rgba8Srgb => true,
-            _ => false,
-        }
+        matches!(
+            self,
+            Rgba8UnormSrgb
+                | Astc4x4Srgb
+                | Astc5x4Srgb
+                | Astc5x5Srgb
+                | Astc6x5Srgb
+                | Astc6x6Srgb
+                | Astc8x5Srgb
+                | Astc8x6Srgb
+                | Astc8x8Srgb
+                | Astc10x5Srgb
+                | Astc10x6Srgb
+                | Astc10x8Srgb
+                | Astc10x10Srgb
+                | Astc12x10Srgb
+                | Astc12x12Srgb
+                | Bc1Srgb
+                | Bc3Srgb
+                | Bc7Srgb
+                | Etc2Rgb8Srgb
+                | Etc2Rgba8Srgb
+        )
     }
 
     pub fn compression_format(self) -> Option<CompressionFormat> {
@@ -340,10 +356,10 @@ pub enum ResizeFilter {
     Lanczos3,
 }
 
-impl Into<resize::ResizeAlg> for ResizeFilter {
-    fn into(self) -> resize::ResizeAlg {
+impl From<ResizeFilter> for resize::ResizeAlg {
+    fn from(val: ResizeFilter) -> Self {
         use ResizeFilter::*;
-        match self {
+        match val {
             Nearest => resize::ResizeAlg::Nearest,
             Box => resize::ResizeAlg::Convolution(resize::FilterType::Box),
             Bilinear => resize::ResizeAlg::Convolution(resize::FilterType::Bilinear),

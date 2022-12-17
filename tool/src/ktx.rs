@@ -62,6 +62,7 @@ pub struct KtxOptions {
     pub yflipped: bool,
 }
 
+#[allow(clippy::derivable_impls)]
 impl Default for KtxOptions {
     fn default() -> Self {
         Self { yflipped: false }
@@ -98,10 +99,7 @@ pub fn write<W: io::Write>(image: &Image, options: KtxOptions, w: &mut W) -> Res
         ImageKind::CubeArray(w, h, l) => (w, h, 0, l, 6),
         ImageKind::D3(w, h, d) => (w, h, d, 0, 1),
     };
-    let is_non_array_cube = match image.kind() {
-        ImageKind::Cube(_, _) => true,
-        _ => false,
-    };
+    let is_non_array_cube = matches!(image.kind(), ImageKind::Cube(_, _));
 
     let key_value_pairs = [[
         "KTXorientation",

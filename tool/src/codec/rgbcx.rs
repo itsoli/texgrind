@@ -3,6 +3,7 @@ use ::bc7enc_sys::*;
 use rayon::prelude::*;
 use std::mem;
 use std::os::raw::c_void;
+use std::ptr;
 use std::result;
 
 use crate::codec::{CodecError, Encoder};
@@ -93,7 +94,7 @@ impl EncodeParameters {
                         src,
                         use_3color_mode,
                         use_transparent_texels_for_black,
-                        0 as *const _,
+                        ptr::null(),
                     )
                 }),
                 Bc3 { level } => Box::new(move |src, dst| rgbcx_encode_bc3(level, dst, src)),
@@ -115,7 +116,7 @@ impl EncodeParameters {
                         4, // source pixel stride in bytes
                         alpha_search_radius,
                         alpha_modes,
-                        0 as *const _,
+                        ptr::null(),
                     );
                 }),
                 Bc5 => Box::new(move |src, dst| rgbcx_encode_bc5(dst, src, 0, 1, 4)),
@@ -233,11 +234,11 @@ impl RgbcxEncoder {
         dst: &mut [u8],
     ) {
         let (prefix, src, suffix) = unsafe { src.align_to::<u32>() };
-        if prefix.len() != 0 || suffix.len() != 0 {
+        if !prefix.is_empty() || !suffix.is_empty() {
             panic!("src data incorrectly aligned");
         }
         let (prefix, dst, suffix) = unsafe { dst.align_to_mut::<u64>() };
-        if prefix.len() != 0 || suffix.len() != 0 {
+        if !prefix.is_empty() || !suffix.is_empty() {
             panic!("dst data incorrectly aligned");
         }
 
@@ -288,7 +289,7 @@ impl Encoder for RgbcxEncoder {
     ) -> result::Result<(), CodecError> {
         let (width, height) = match dim {
             Dimensions::D2(x, y) => Ok((x, y)),
-            _ => Err(CodecError::Specific(format!("BC1-BC5 supports only 2d"))),
+            _ => Err(CodecError::Specific("BC1-BC5 supports only 2d".to_string())),
         }?;
 
         let block_bytes = self.format.block_bytes();
@@ -297,7 +298,7 @@ impl Encoder for RgbcxEncoder {
         let block_count_y = (height + block_y - 1) / block_y;
         let block_count = block_count_x * block_count_y;
         if dst.len() != block_count as usize * block_bytes {
-            return Err(CodecError::Specific(format!("invalid dst len")));
+            return Err(CodecError::Specific("invalid dst len".to_string()));
         }
 
         if block_count > BLOCK_ENCODE_COUNT as u32 {

@@ -65,11 +65,11 @@ impl Bc7Encoder {
         dst: &mut [u8],
     ) {
         let (prefix, src, suffix) = unsafe { src.align_to::<u32>() };
-        if prefix.len() != 0 || suffix.len() != 0 {
+        if !prefix.is_empty() || !suffix.is_empty() {
             panic!("src data incorrectly aligned");
         }
         let (prefix, dst, suffix) = unsafe { dst.align_to_mut::<u64>() };
-        if prefix.len() != 0 || suffix.len() != 0 {
+        if !prefix.is_empty() || !suffix.is_empty() {
             panic!("dst data incorrectly aligned");
         }
 
@@ -115,7 +115,7 @@ impl Encoder for Bc7Encoder {
     ) -> result::Result<(), CodecError> {
         let (width, height) = match dim {
             Dimensions::D2(x, y) => Ok((x, y)),
-            _ => Err(CodecError::Specific(format!("BC7 supports only 2d"))),
+            _ => Err(CodecError::Specific("BC7 supports only 2d".to_string())),
         }?;
 
         let block_x = BLOCK_SIZE_X as u32;
@@ -124,7 +124,7 @@ impl Encoder for Bc7Encoder {
         let block_count_y = (height + block_y - 1) / block_y;
         let block_count = block_count_x * block_count_y;
         if dst.len() != block_count as usize * BLOCK_BYTE_LEN {
-            return Err(CodecError::Specific(format!("invalid dst len")));
+            return Err(CodecError::Specific("invalid dst len".to_string()));
         }
 
         if block_count > BLOCK_ENCODE_COUNT as u32 {

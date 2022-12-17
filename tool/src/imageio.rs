@@ -3,6 +3,7 @@ use ::wuffs_sys::*;
 use std::ffi::CStr;
 use std::io;
 use std::mem::MaybeUninit;
+use std::ptr;
 
 use crate::image::{Image, ImageError, Result};
 use crate::types::{ColorSpace, PixelFormat};
@@ -18,10 +19,7 @@ fn check_wuffs_status(status: wuffs_base__status__struct) -> Result<()> {
         return Ok(());
     }
     let cstr = unsafe { CStr::from_ptr(status.repr) };
-    Err(ImageError::WuffsError(format!(
-        "{}",
-        cstr.to_str().unwrap()
-    )))
+    Err(ImageError::WuffsError(cstr.to_str().unwrap().to_string()))
 }
 
 pub fn decode_rgba8<R: io::Read>(read: &mut R, color_space: Option<ColorSpace>) -> Result<Image> {
@@ -32,7 +30,9 @@ pub fn decode_rgba8<R: io::Read>(read: &mut R, color_space: Option<ColorSpace>) 
 
         let decoder = wuffs_png__decoder__alloc();
         if decoder.is_null() {
-            return Err(ImageError::WuffsError(format!("failed allocating decoder")));
+            return Err(ImageError::WuffsError(
+                "failed allocating decoder".to_string(),
+            ));
         }
 
         let mut image_config = MaybeUninit::<wuffs_base__image_config>::uninit();
@@ -57,9 +57,9 @@ pub fn decode_rgba8<R: io::Read>(read: &mut R, color_space: Option<ColorSpace>) 
         let height = wuffs_base__pixel_config__height_(&image_config.pixcfg);
         let num_pixels = width as usize * height as usize;
         if num_pixels > usize::MAX / 4 {
-            return Err(ImageError::WuffsError(format!(
-                "excessive image dimensions"
-            )));
+            return Err(ImageError::WuffsError(
+                "excessive image dimensions".to_string(),
+            ));
         }
 
         // Override the image's native pixel format to be RGBA_NONPREMUL
@@ -73,13 +73,12 @@ pub fn decode_rgba8<R: io::Read>(read: &mut R, color_space: Option<ColorSpace>) 
 
         let workbuf_len = wuffs_png__decoder__workbuf_len(decoder).max_incl;
         if workbuf_len > usize::MAX as u64 {
-            return Err(ImageError::WuffsError(format!(
-                "excessive working buffer length"
-            )));
+            return Err(ImageError::WuffsError(
+                "excessive working buffer length".to_string(),
+            ));
         }
 
-        let mut workbuf_buffer = Vec::<u8>::with_capacity(workbuf_len as usize);
-        workbuf_buffer.set_len(workbuf_len as usize);
+        let mut workbuf_buffer: Vec<u8> = vec![0; workbuf_len as usize];
         let workbuf_slice =
             wuffs_base__make_slice_u8_(workbuf_buffer.as_mut_ptr(), workbuf_buffer.len());
 
@@ -104,7 +103,7 @@ pub fn decode_rgba8<R: io::Read>(read: &mut R, color_space: Option<ColorSpace>) 
             &mut src,
             WUFFS_BASE__PIXEL_BLEND__SRC as wuffs_base__pixel_blend,
             workbuf_slice,
-            0 as *mut _,
+            ptr::null_mut(),
         );
         check_wuffs_status(status)?;
 

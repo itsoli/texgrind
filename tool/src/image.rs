@@ -5,6 +5,7 @@ use crate::types::{Dimensions, PixelFormat};
 use crate::util::{calc_num_mipmap_levels, pad_to};
 
 #[derive(Debug)]
+#[allow(clippy::enum_variant_names)]
 pub enum ImageError {
     IoError(io::Error),
     WuffsError(String),
@@ -246,12 +247,7 @@ impl Image {
             d /= 2;
         }
 
-        let mut buffer = Vec::<u8>::with_capacity(offset);
-        unsafe {
-            buffer.set_len(offset);
-        }
-        // use std::iter;
-        // buffer.extend(iter::repeat(0xaa).take(offset));
+        let buffer = vec![0; offset];
 
         Ok(Self {
             kind,

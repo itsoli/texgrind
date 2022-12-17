@@ -1,4 +1,3 @@
-use rayon;
 use std::error;
 use std::fs::File;
 use std::io::{stdin, stdout};
@@ -60,6 +59,7 @@ fn main() -> Result<()> {
         }
     }
 
+    #[allow(clippy::comparison_chain)]
     if let Some(square) = options.square {
         match square {
             Some(args::Sign::Negative) => {
@@ -94,7 +94,7 @@ fn main() -> Result<()> {
 
     if let Some(mip_count) = options.mipmaps {
         // create mip chain
-        let mip_option = mip_count.map_or_else(|| MipOption::Full, |max| MipOption::MaxLevel(max));
+        let mip_option = mip_count.map_or_else(|| MipOption::Full, MipOption::MaxLevel);
         let mut mip_image = Image::new(
             ImageKind::D2(width, height),
             input_image.format(),

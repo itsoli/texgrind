@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 fn is_target_feature_supported(feature: &str) -> bool {
     if let Ok(cfg_target_feature) = env::var("CARGO_CFG_TARGET_FEATURE") {
-        return cfg_target_feature.split(",").any(|x| x == feature);
+        return cfg_target_feature.split(',').any(|x| x == feature);
     }
     false
 }

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 fn target_isa() -> Option<&'static str> {
     let cfg_target_feature = env::var("CARGO_CFG_TARGET_FEATURE").unwrap();
-    let target_features = cfg_target_feature.split(",").collect::<Vec<&str>>();
+    let target_features = cfg_target_feature.split(',').collect::<Vec<&str>>();
     if target_features.contains(&"avx2") {
         Some("avx2")
     } else if target_features.contains(&"sse4.1") {
@@ -51,7 +51,7 @@ fn main() {
     }
     let dst = cmake_config.build();
 
-    let mut lib_dir = dst.clone();
+    let mut lib_dir = dst;
     lib_dir.push("build");
     lib_dir.push("Source");
     if target_env == "msvc" {

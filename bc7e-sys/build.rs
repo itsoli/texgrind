@@ -11,7 +11,7 @@ fn target_arch() -> Option<ispc::Architecture> {
 
 fn target_isa() -> Option<ispc::TargetISA> {
     let cfg_target_feature = env::var("CARGO_CFG_TARGET_FEATURE").unwrap();
-    let target_features = cfg_target_feature.split(",").collect::<Vec<&str>>();
+    let target_features = cfg_target_feature.split(',').collect::<Vec<&str>>();
     if target_features.contains(&"avx2") {
         Some(TargetISA::AVX2i32x16)
     } else if target_features.contains(&"avx") {

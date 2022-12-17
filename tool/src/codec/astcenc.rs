@@ -137,24 +137,13 @@ pub struct Swizzle {
     pub a: SwizzleSelector,
 }
 
-impl Swizzle {
-    fn into_sys(self) -> sys::astcenc_swizzle {
+impl From<Swizzle> for sys::astcenc_swizzle {
+    fn from(val: Swizzle) -> Self {
         sys::astcenc_swizzle {
-            r: self.r as sys::astcenc_swz,
-            g: self.g as sys::astcenc_swz,
-            b: self.b as sys::astcenc_swz,
-            a: self.a as sys::astcenc_swz,
-        }
-    }
-}
-
-impl Into<sys::astcenc_swizzle> for Swizzle {
-    fn into(self) -> sys::astcenc_swizzle {
-        sys::astcenc_swizzle {
-            r: self.r as sys::astcenc_swz,
-            g: self.g as sys::astcenc_swz,
-            b: self.b as sys::astcenc_swz,
-            a: self.a as sys::astcenc_swz,
+            r: val.r as sys::astcenc_swz,
+            g: val.g as sys::astcenc_swz,
+            b: val.b as sys::astcenc_swz,
+            a: val.a as sys::astcenc_swz,
         }
     }
 }
@@ -204,10 +193,10 @@ pub enum ComponentFormat {
     F32,
 }
 
-impl Into<sys::astcenc_type> for ComponentFormat {
-    fn into(self) -> sys::astcenc_type {
+impl From<ComponentFormat> for sys::astcenc_type {
+    fn from(val: ComponentFormat) -> Self {
         use ComponentFormat::*;
-        match self {
+        match val {
             U8 => sys::astcenc_type_ASTCENC_TYPE_U8,
             F16 => sys::astcenc_type_ASTCENC_TYPE_F16,
             F32 => sys::astcenc_type_ASTCENC_TYPE_F32,
@@ -229,10 +218,10 @@ pub enum Profile {
     Hdr,
 }
 
-impl Into<sys::astcenc_profile> for Profile {
-    fn into(self) -> sys::astcenc_profile {
+impl From<Profile> for sys::astcenc_profile {
+    fn from(val: Profile) -> Self {
         use Profile::*;
-        match self {
+        match val {
             Ldr => sys::astcenc_profile_ASTCENC_PRF_LDR,
             LdrSrgb => sys::astcenc_profile_ASTCENC_PRF_LDR_SRGB,
             HdrRgbLdrA => sys::astcenc_profile_ASTCENC_PRF_HDR_RGB_LDR_A,
@@ -261,7 +250,7 @@ impl Context {
             block_z as u32,
             quality.clamp(0.0, 100.0),
             0,
-            config.assume_init_mut()
+            config.as_mut_ptr()
         )?;
         let config = unsafe { config.assume_init() };
 
@@ -270,7 +259,7 @@ impl Context {
             astcenc_context_alloc,
             &config,
             thread_count as std::os::raw::c_uint,
-            context.assume_init_mut() as *mut *mut sys::astcenc_context
+            context.as_mut_ptr() as *mut *mut sys::astcenc_context
         )?;
         let context = unsafe { context.assume_init() };
 
@@ -288,7 +277,7 @@ impl Context {
             astcenc_compress_image,
             self.0,
             image.as_sys(),
-            &swizzle.into_sys(),
+            &swizzle.into(),
             dst.as_mut_ptr(),
             dst.len(),
             thread_index as std::os::raw::c_uint

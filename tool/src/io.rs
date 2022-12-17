@@ -43,7 +43,7 @@ impl<'a, W: Write> Writer<'a, W> {
     /// Writes zero-terminated C-style string.
     #[inline(always)]
     pub fn write_cstring(&mut self, s: &str) -> Result<()> {
-        self.write_all(&s.as_bytes())?;
+        self.write_all(s.as_bytes())?;
         self.write_all(&[0])
     }
 
