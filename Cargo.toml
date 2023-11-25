@@ -7,3 +7,5 @@ members = [
     "tool",
     "wuffs-sys",
 ]
+
+resolver = "2"

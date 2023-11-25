@@ -8,9 +8,9 @@ edition = "2021"
 astcenc-sys = { path = "../astcenc-sys" }
 bc7e-sys = { path = "../bc7e-sys" }
 bc7enc-sys = { path = "../bc7enc-sys" }
-clap = { version = "^4.0.29", features = ["derive"] }
+clap = { version = "^4.4.8", features = ["derive"] }
 etcpak-sys = { path = "../etcpak-sys" }
-fast_image_resize = "^2.4.0"
+fast_image_resize = "^2.7.3"
 fast-srgb8 = "^1.0.0"
-rayon = "^1.6.1"
+rayon = "^1.8.0"
 wuffs-sys = { path = "../wuffs-sys" }

@@ -17,7 +17,6 @@ enum Error {
     // Success = sys::astcenc_error_ASTCENC_SUCCESS as u32,
     OutOfMemory = sys::astcenc_error_ASTCENC_ERR_OUT_OF_MEM,
     BadCpuFloat = sys::astcenc_error_ASTCENC_ERR_BAD_CPU_FLOAT,
-    BadCpuIsa = sys::astcenc_error_ASTCENC_ERR_BAD_CPU_ISA,
     BadParam = sys::astcenc_error_ASTCENC_ERR_BAD_PARAM,
     BadBlockSize = sys::astcenc_error_ASTCENC_ERR_BAD_BLOCK_SIZE,
     BadProfile = sys::astcenc_error_ASTCENC_ERR_BAD_PROFILE,
@@ -37,7 +36,6 @@ impl Error {
         match e {
             sys::astcenc_error_ASTCENC_ERR_OUT_OF_MEM => OutOfMemory,
             sys::astcenc_error_ASTCENC_ERR_BAD_CPU_FLOAT => BadCpuFloat,
-            sys::astcenc_error_ASTCENC_ERR_BAD_CPU_ISA => BadCpuIsa,
             sys::astcenc_error_ASTCENC_ERR_BAD_PARAM => BadParam,
             sys::astcenc_error_ASTCENC_ERR_BAD_BLOCK_SIZE => BadBlockSize,
             sys::astcenc_error_ASTCENC_ERR_BAD_PROFILE => BadProfile,
@@ -60,7 +58,6 @@ impl fmt::Display for Error {
             match self {
                 OutOfMemory => "out of memory",
                 BadCpuFloat => "bad cpu float",
-                BadCpuIsa => "bad cpu isa",
                 BadParam => "bad parameter",
                 BadBlockSize => "bad block size",
                 BadProfile => "bad profile",
@@ -259,7 +256,7 @@ impl Context {
             astcenc_context_alloc,
             &config,
             thread_count as std::os::raw::c_uint,
-            context.as_mut_ptr() as *mut *mut sys::astcenc_context
+            context.as_mut_ptr()
         )?;
         let context = unsafe { context.assume_init() };
 

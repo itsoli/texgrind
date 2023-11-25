@@ -37,7 +37,7 @@ fn main() {
         .allowlist_function("rgbcx.*")
         .allowlist_var("rgbcx.*")
         .allowlist_recursively(true)
-        .parse_callbacks(Box::new(bindgen::CargoCallbacks))
+        .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()))
         .generate()
         .expect("Unable to generate bindings");
 
