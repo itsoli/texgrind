@@ -5,5 +5,5 @@ authors = ["Oliver Paschke <oli.paschke@gmail.com>"]
 edition = "2021"
 
 [build-dependencies]
-bindgen = "^0.69.1"
-cc = "^1.0.78"
+bindgen = "^0.69.4"
+cc = "^1.1.7"

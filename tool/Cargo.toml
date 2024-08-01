@@ -1,6 +1,6 @@
 [package]
 name = "texgrind"
-version = "0.2.0"
+version = "0.3.0"
 authors = ["Oliver Paschke <oli.paschke@gmail.com>"]
 edition = "2021"
 
@@ -8,9 +8,9 @@ edition = "2021"
 astcenc-sys = { path = "../astcenc-sys" }
 bc7e-sys = { path = "../bc7e-sys" }
 bc7enc-sys = { path = "../bc7enc-sys" }
-clap = { version = "^4.4.8", features = ["derive"] }
+clap = { version = "^4.5.13", features = ["derive"] }
 etcpak-sys = { path = "../etcpak-sys" }
-fast_image_resize = "^2.7.3"
+fast_image_resize = "^4.2.1"
 fast-srgb8 = "^1.0.0"
-rayon = "^1.8.0"
+rayon = "^1.10.0"
 wuffs-sys = { path = "../wuffs-sys" }
