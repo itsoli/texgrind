@@ -13,7 +13,6 @@ pub fn prepare(mut input_image: Image, options: &Options) -> Result<Image> {
 
     let mut width = input_image.width();
     let mut height = input_image.height();
-    let mut premultiplied_alpha = false;
 
     if let Some(pot) = options.pot {
         match pot {
@@ -49,13 +48,11 @@ pub fn prepare(mut input_image: Image, options: &Options) -> Result<Image> {
     }
 
     if width != input_image.width() || height != input_image.height() {
-        let mut src_image = if input_image.format().is_srgb() {
+        let src_image = if input_image.format().is_srgb() {
             imageops::convert_srgb8_to_linear8(&input_image.view())?
         } else {
             input_image
         };
-        imageops::multiply_alpha_inplace(&mut src_image.mut_view())?;
-        premultiplied_alpha = true;
         input_image = imageops::resize_rgba8(&src_image.view(), width, height, options.filter)?;
     }
 
@@ -80,17 +77,8 @@ pub fn prepare(mut input_image: Image, options: &Options) -> Result<Image> {
             imageops::convert_srgb8_to_linear8_in(&input_image.view(), &mut mip_image.mut_view())?;
             imageops::copy_in(&mip_image.view(), &mut input_image.mut_view())?;
         };
-        if !premultiplied_alpha {
-            imageops::multiply_alpha_inplace(&mut input_image.mut_view())?;
-            premultiplied_alpha = true;
-        }
         for mut image in mip_image.iter_mut().skip(1) {
             imageops::resize_rgba8_in(&input_image.view(), &mut image, options.filter)?;
-        }
-        if premultiplied_alpha {
-            for mut image in mip_image.iter_mut().skip(1) {
-                imageops::divide_alpha_inplace(&mut image)?;
-            }
         }
         if output_srgb {
             for mut image in mip_image.iter_mut().skip(1) {
@@ -98,20 +86,76 @@ pub fn prepare(mut input_image: Image, options: &Options) -> Result<Image> {
             }
         }
         input_image = mip_image;
-    } else {
-        if premultiplied_alpha {
-            for mut image in input_image.iter_mut() {
-                imageops::divide_alpha_inplace(&mut image)?;
-            }
-        }
-        if input_image.format().is_srgb() != output_srgb {
-            if output_srgb {
-                imageops::convert_linear8_to_srgb8_inplace(&mut input_image.mut_view())?;
-            } else {
-                imageops::convert_srgb8_to_linear8_inplace(&mut input_image.mut_view())?;
-            }
+    } else if input_image.format().is_srgb() != output_srgb {
+        if output_srgb {
+            imageops::convert_linear8_to_srgb8_inplace(&mut input_image.mut_view())?;
+        } else {
+            imageops::convert_srgb8_to_linear8_inplace(&mut input_image.mut_view())?;
         }
     }
 
     Ok(input_image)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::PixelFormat;
+    use clap::Parser;
+
+    fn options(args: &[&str]) -> Options {
+        Options::parse_from(["texgrind"].iter().chain(args))
+    }
+
+    fn rgba8_image(width: u32, height: u32, format: PixelFormat, pixels: &[[u8; 4]]) -> Image {
+        let mut image = Image::new_2d(width, height, format).unwrap();
+        for (dst, src) in image
+            .mut_view()
+            .as_mut_slice()
+            .chunks_exact_mut(4)
+            .zip(pixels)
+        {
+            dst.copy_from_slice(src);
+        }
+        image
+    }
+
+    fn assert_pixel_near(actual: &[u8], expected: [u8; 4], tolerance: u8) {
+        for (a, e) in actual.iter().zip(expected) {
+            assert!(
+                a.abs_diff(e) <= tolerance,
+                "pixel {actual:?} differs from {expected:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn resize_weights_color_by_alpha_once() {
+        let image = rgba8_image(
+            2,
+            1,
+            PixelFormat::Rgba8Unorm,
+            &[[200, 0, 0, 128], [0, 0, 0, 255]],
+        );
+        let result = prepare(
+            image,
+            &options(&["bc7", "--square=-", "--filter", "box"]),
+        )
+        .unwrap();
+        assert_eq!((result.width(), result.height()), (1, 1));
+        // premultiplied average: (100 + 0) / 2 = 50 red over mean alpha 191.5 => ~67
+        assert_pixel_near(result.view().as_slice(), [67, 0, 0, 192], 3);
+    }
+
+    #[test]
+    fn mip_chain_keeps_straight_alpha_after_resize() {
+        let image = rgba8_image(3, 3, PixelFormat::Rgba8Unorm, &[[200, 100, 50, 128]; 9]);
+        let result = prepare(image, &options(&["bc7", "--pot", "-m"])).unwrap();
+        assert_eq!(result.mip_level_count(), 3);
+        for level in result.iter() {
+            for pixel in level.as_slice().chunks_exact(4) {
+                assert_pixel_near(pixel, [200, 100, 50, 128], 2);
+            }
+        }
+    }
 }

@@ -69,7 +69,10 @@ fn resize_rgba8_internal(
         output.as_mut_slice(),
         resize::PixelType::U8x4,
     )?;
-    let options = resize::ResizeOptions::new().resize_alg(filter.into());
+    // premultiplies alpha before and divides it after filtering
+    let options = resize::ResizeOptions::new()
+        .resize_alg(filter.into())
+        .use_alpha(true);
     resize::Resizer::new()
         .resize(&src, &mut dst, Some(&options))
         .unwrap();
@@ -98,34 +101,6 @@ pub fn resize_rgba8_in(
     ensure_2d_rgba8(output.dimensions(), output.format())?;
     resize_rgba8_internal(input, output, filter)?;
     output.set_format(input.format())?;
-    Ok(())
-}
-
-pub fn multiply_alpha_inplace(input: &mut ImageViewMut) -> Result<()> {
-    ensure_2d_rgba8(input.dimensions(), input.format())?;
-    let mut image = resize::images::Image::from_slice_u8(
-        input.width(),
-        input.height(),
-        input.as_mut_slice(),
-        resize::PixelType::U8x4,
-    )?;
-    let alpha_mul_div = resize::MulDiv::default();
-    // todo: error
-    alpha_mul_div.multiply_alpha_inplace(&mut image).unwrap();
-    Ok(())
-}
-
-pub fn divide_alpha_inplace(input: &mut ImageViewMut) -> Result<()> {
-    ensure_2d_rgba8(input.dimensions(), input.format())?;
-    let mut image = resize::images::Image::from_slice_u8(
-        input.width(),
-        input.height(),
-        input.as_mut_slice(),
-        resize::PixelType::U8x4,
-    )?;
-    let alpha_mul_div = resize::MulDiv::default();
-    // todo: error
-    alpha_mul_div.divide_alpha_inplace(&mut image).unwrap();
     Ok(())
 }
 
