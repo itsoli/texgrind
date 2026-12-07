@@ -5,6 +5,7 @@ use astcenc_sys::{
 use rayon::prelude::*;
 use std::error;
 use std::fmt;
+use std::ffi::c_void;
 use std::mem::MaybeUninit;
 use std::result;
 
@@ -266,9 +267,9 @@ impl Context {
 
     fn compress_image(
         &mut self,
-        image: Image,
+        image: &Image,
         swizzle: Swizzle,
-        dst: &mut [u8],
+        dst: Destination,
         thread_index: usize,
     ) -> result::Result<(), CodecError> {
         execute!(
@@ -276,8 +277,8 @@ impl Context {
             self.0,
             image.as_sys(),
             &swizzle.into(),
-            dst.as_mut_ptr(),
-            dst.len(),
+            dst.data,
+            dst.len,
             thread_index as std::os::raw::c_uint
         )?;
         Ok(())
@@ -294,19 +295,22 @@ unsafe impl Send for Context {}
 struct Image(sys::astcenc_image);
 
 impl Image {
-    pub fn new(dim: Dimensions, data_type: ComponentFormat, data: &[&[u8]]) -> Self {
+    /// `slices` holds one pointer per z-slice and must outlive the image.
+    pub fn new(dim: Dimensions, data_type: ComponentFormat, slices: &[*mut c_void]) -> Self {
         let (dim_x, dim_y, dim_z) = dim.to_tuple(1);
+        debug_assert_eq!(slices.len(), dim_z as usize);
         Self(sys::astcenc_image {
             dim_x,
             dim_y,
             dim_z,
             data_type: data_type.into(),
-            data: data.as_ptr() as *mut _,
+            data: slices.as_ptr() as *mut _,
         })
     }
 
+    /// astcenc takes a non-const pointer but only reads the image description and data.
     fn as_sys(&self) -> *mut sys::astcenc_image {
-        &self.0 as *const _ as *mut _
+        std::ptr::from_ref(&self.0).cast_mut()
     }
 }
 
@@ -360,10 +364,6 @@ impl Destination {
             len: dst.len(),
         }
     }
-
-    fn as_mut_slice(&mut self) -> &mut [u8] {
-        unsafe { std::slice::from_raw_parts_mut(self.data, self.len) }
-    }
 }
 
 unsafe impl Send for Destination {}
@@ -375,8 +375,15 @@ impl Encoder for AstcEncoder {
         src: &[u8],
         dst: &mut [u8],
     ) -> result::Result<(), CodecError> {
-        let slices = &[src];
-        let image = Image::new(dim, self.data_type, slices);
+        let (_, _, dim_z) = dim.to_tuple(1);
+        if src.is_empty() || src.len() % dim_z as usize != 0 {
+            return Err(CodecError::Specific("invalid src len".to_string()));
+        }
+        let slices: Vec<*mut c_void> = src
+            .chunks_exact(src.len() / dim_z as usize)
+            .map(|slice| slice.as_ptr() as *mut c_void)
+            .collect();
+        let image = Image::new(dim, self.data_type, &slices);
 
         let num_threads = rayon::current_num_threads();
         if num_threads > 1 {
@@ -384,12 +391,13 @@ impl Encoder for AstcEncoder {
             (0..num_threads)
                 .into_par_iter()
                 .map_with((self.context, dst), |(context, dst), thread_index| {
-                    context.compress_image(image, self.swizzle, dst.as_mut_slice(), thread_index)
+                    context.compress_image(&image, self.swizzle, *dst, thread_index)
                 })
                 // propagate first error or ok
                 .reduce(|| Ok(()), |a, b| if a.is_err() { a } else { b })?;
         } else {
-            self.context.compress_image(image, self.swizzle, dst, 0)?;
+            self.context
+                .compress_image(&image, self.swizzle, Destination::new(dst), 0)?;
         }
 
         self.context.reset()?;
@@ -401,5 +409,55 @@ impl Encoder for AstcEncoder {
 impl Drop for AstcEncoder {
     fn drop(&mut self) {
         unsafe { astcenc_context_free(self.context.0) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn encoder(block: BlockSize) -> AstcEncoder {
+        AstcEncoder::new(block, Profile::Ldr, 50.0).unwrap()
+    }
+
+    fn gradient(len: usize) -> Vec<u8> {
+        (0..len).map(|i| (i * 7 % 256) as u8).collect()
+    }
+
+    #[test]
+    fn encodes_2d_deterministically() {
+        let src = gradient(16 * 16 * 4);
+        let mut first = vec![0; 16 * 16];
+        let mut second = vec![0; 16 * 16];
+        let mut encoder = encoder(BlockSize::D2(4, 4));
+        encoder
+            .encode_image(Dimensions::D2(16, 16), &src, &mut first)
+            .unwrap();
+        encoder
+            .encode_image(Dimensions::D2(16, 16), &src, &mut second)
+            .unwrap();
+        assert_eq!(first, second);
+        assert!(first.iter().any(|&b| b != 0));
+    }
+
+    #[test]
+    fn encodes_3d_slices() {
+        let src = gradient(4 * 4 * 4 * 4);
+        let mut dst = vec![0; 16];
+        encoder(BlockSize::D3(4, 4, 4))
+            .encode_image(Dimensions::D3(4, 4, 4), &src, &mut dst)
+            .unwrap();
+        assert!(dst.iter().any(|&b| b != 0));
+    }
+
+    #[test]
+    fn rejects_src_not_divisible_into_slices() {
+        let mut dst = vec![0; 16];
+        let result = encoder(BlockSize::D3(4, 4, 4)).encode_image(
+            Dimensions::D3(4, 4, 4),
+            &gradient(10),
+            &mut dst,
+        );
+        assert!(result.is_err());
     }
 }
