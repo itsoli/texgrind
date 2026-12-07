@@ -1,4 +1,5 @@
 use fast_image_resize as resize;
+use std::sync::LazyLock;
 
 use crate::image::{Image, ImageError, ImageView, ImageViewMut, Result};
 use crate::types::{Dimensions, PixelFormat, ResizeFilter};
@@ -9,6 +10,21 @@ impl From<resize::ImageBufferError> for ImageError {
         Self::ImageBufferError(err)
     }
 }
+
+impl From<resize::ResizeError> for ImageError {
+    fn from(err: resize::ResizeError) -> Self {
+        Self::ResizeError(err)
+    }
+}
+
+impl From<resize::MappingError> for ImageError {
+    fn from(err: resize::MappingError) -> Self {
+        Self::MappingError(err)
+    }
+}
+
+static SRGB_MAPPER: LazyLock<resize::PixelComponentMapper> =
+    LazyLock::new(resize::create_srgb_mapper);
 
 fn ensure_2d_rgba8(dimensions: Dimensions, format: PixelFormat) -> Result<()> {
     match dimensions {
@@ -73,9 +89,20 @@ fn resize_rgba8_internal(
     let options = resize::ResizeOptions::new()
         .resize_alg(filter.into())
         .use_alpha(true);
-    resize::Resizer::new()
-        .resize(&src, &mut dst, Some(&options))
-        .unwrap();
+    let mut resizer = resize::Resizer::new();
+
+    if input.format().is_srgb() {
+        // filter in linear light with 16 bit precision to not crush dark colors
+        let mut linear_src =
+            resize::images::Image::new(src.width(), src.height(), resize::PixelType::U16x4);
+        SRGB_MAPPER.forward_map(&src, &mut linear_src)?;
+        let mut linear_dst =
+            resize::images::Image::new(dst.width(), dst.height(), resize::PixelType::U16x4);
+        resizer.resize(&linear_src, &mut linear_dst, Some(&options))?;
+        SRGB_MAPPER.backward_map(&linear_dst, &mut dst)?;
+    } else {
+        resizer.resize(&src, &mut dst, Some(&options))?;
+    }
 
     Ok(())
 }
@@ -248,50 +275,6 @@ unsafe fn convert_linear8_to_srgb8_internal(len: usize, src: *const u8, dst: *mu
     }
 }
 
-/// converts linear rgba unorm8 to srgb
-#[allow(dead_code)]
-pub fn convert_linear8_to_srgb8(input: &ImageView) -> Result<Image> {
-    ensure_2d_rgba8(input.dimensions(), input.format())?;
-    let mut output = Image::new_2d(input.width(), input.height(), PixelFormat::Rgba8UnormSrgb)?;
-    if input.format() == PixelFormat::Rgba8UnormSrgb {
-        output
-            .mut_view()
-            .as_mut_slice()
-            .copy_from_slice(input.as_slice());
-    } else {
-        unsafe {
-            convert_linear8_to_srgb8_internal(
-                input.byte_len(),
-                input.as_slice().as_ptr(),
-                output.mut_view().as_mut_slice().as_mut_ptr(),
-            );
-        }
-    }
-    Ok(output)
-}
-
-/// converts linear rgba unorm8 to srgb
-pub fn convert_linear8_to_srgb8_in(input: &ImageView, output: &mut ImageViewMut) -> Result<()> {
-    ensure_2d_rgba8(input.dimensions(), input.format())?;
-    ensure_2d_rgba8(output.dimensions(), output.format())?;
-    if input.width() != output.width() || input.height() != output.height() {
-        panic!("input image dimensions incompatible to output"); // todo
-    }
-    if input.format() == PixelFormat::Rgba8UnormSrgb {
-        output.as_mut_slice().copy_from_slice(input.as_slice());
-    } else {
-        unsafe {
-            convert_linear8_to_srgb8_internal(
-                input.byte_len(),
-                input.as_slice().as_ptr(),
-                output.as_mut_slice().as_mut_ptr(),
-            );
-        }
-    }
-    output.set_format(PixelFormat::Rgba8UnormSrgb)?;
-    Ok(())
-}
-
 /// inplace converts linear rgba unorm8 to srgb
 pub fn convert_linear8_to_srgb8_inplace(input: &mut ImageViewMut) -> Result<()> {
     ensure_2d_rgba8(input.dimensions(), input.format())?;
@@ -324,49 +307,6 @@ unsafe fn convert_srgb8_to_linear8_internal(len: usize, src: *const u8, dst: *mu
         dst.add(i).write(*src.add(i));
         i += 1;
     }
-}
-
-/// converts srgb to linear rgba unorm8
-pub fn convert_srgb8_to_linear8(input: &ImageView) -> Result<Image> {
-    ensure_2d_rgba8(input.dimensions(), input.format())?;
-    let mut output = Image::new_2d(input.width(), input.height(), PixelFormat::Rgba8Unorm)?;
-    if input.format() == PixelFormat::Rgba8Unorm {
-        output
-            .mut_view()
-            .as_mut_slice()
-            .copy_from_slice(input.as_slice());
-    } else {
-        unsafe {
-            convert_srgb8_to_linear8_internal(
-                input.byte_len(),
-                input.as_slice().as_ptr(),
-                output.mut_view().as_mut_slice().as_mut_ptr(),
-            );
-        }
-    }
-    Ok(output)
-}
-
-/// converts srgb to linear rgba unorm8
-pub fn convert_srgb8_to_linear8_in(input: &ImageView, output: &mut ImageViewMut) -> Result<()> {
-    ensure_2d_rgba8(input.dimensions(), input.format())?;
-    ensure_2d_rgba8(output.dimensions(), output.format())?;
-    if input.width() != output.width() || input.height() != output.height() {
-        panic!("input image dimensions incompatible to output"); // todo
-    }
-    if input.format() == PixelFormat::Rgba8Unorm {
-        output.as_mut_slice().copy_from_slice(input.as_slice());
-    } else {
-        unsafe {
-            convert_srgb8_to_linear8_internal(
-                input.byte_len(),
-                input.as_slice().as_ptr(),
-                output.as_mut_slice().as_mut_ptr(),
-            );
-        }
-    }
-    output.set_format(PixelFormat::Rgba8Unorm)?;
-    Ok(())
 }
 
 /// inplace converts srgb to linear rgba unorm8

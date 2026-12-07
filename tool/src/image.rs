@@ -10,6 +10,8 @@ pub enum ImageError {
     IoError(io::Error),
     WuffsError(String),
     ImageBufferError(resize::ImageBufferError),
+    ResizeError(resize::ResizeError),
+    MappingError(resize::MappingError),
 }
 
 impl error::Error for ImageError {}
@@ -21,6 +23,8 @@ impl fmt::Display for ImageError {
             IoError(err) => write!(fmt, "{}", err),
             WuffsError(msg) => write!(fmt, "{}", msg),
             ImageBufferError(err) => write!(fmt, "{}", err),
+            ResizeError(err) => write!(fmt, "{}", err),
+            MappingError(err) => write!(fmt, "{}", err),
         }
     }
 }

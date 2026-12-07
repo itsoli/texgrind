@@ -48,49 +48,31 @@ pub fn prepare(mut input_image: Image, options: &Options) -> Result<Image> {
     }
 
     if width != input_image.width() || height != input_image.height() {
-        let src_image = if input_image.format().is_srgb() {
-            imageops::convert_srgb8_to_linear8(&input_image.view())?
-        } else {
-            input_image
-        };
-        input_image = imageops::resize_rgba8(&src_image.view(), width, height, options.filter)?;
+        input_image = imageops::resize_rgba8(&input_image.view(), width, height, options.filter)?;
     }
 
-    let output_srgb = options.format.is_srgb();
-
     if let Some(mip_count) = options.mipmaps {
-        // create mip chain
         let mip_option = mip_count.map_or_else(|| MipOption::Full, MipOption::MaxLevel);
         let mut mip_image = Image::new(
             ImageKind::D2(width, height),
             input_image.format(),
             mip_option,
         )?;
-        if input_image.format().is_srgb() == output_srgb {
-            imageops::copy_in(&input_image.view(), &mut mip_image.mut_view())?;
-            if output_srgb {
-                imageops::convert_srgb8_to_linear8_inplace(&mut input_image.mut_view())?;
-            }
-        } else if output_srgb {
-            imageops::convert_linear8_to_srgb8_in(&input_image.view(), &mut mip_image.mut_view())?;
-        } else {
-            imageops::convert_srgb8_to_linear8_in(&input_image.view(), &mut mip_image.mut_view())?;
-            imageops::copy_in(&mip_image.view(), &mut input_image.mut_view())?;
-        };
+        imageops::copy_in(&input_image.view(), &mut mip_image.mut_view())?;
         for mut image in mip_image.iter_mut().skip(1) {
             imageops::resize_rgba8_in(&input_image.view(), &mut image, options.filter)?;
         }
-        if output_srgb {
-            for mut image in mip_image.iter_mut().skip(1) {
-                imageops::convert_linear8_to_srgb8_inplace(&mut image)?;
-            }
-        }
         input_image = mip_image;
-    } else if input_image.format().is_srgb() != output_srgb {
-        if output_srgb {
-            imageops::convert_linear8_to_srgb8_inplace(&mut input_image.mut_view())?;
-        } else {
-            imageops::convert_srgb8_to_linear8_inplace(&mut input_image.mut_view())?;
+    }
+
+    let output_srgb = options.format.is_srgb();
+    if input_image.format().is_srgb() != output_srgb {
+        for mut image in input_image.iter_mut() {
+            if output_srgb {
+                imageops::convert_linear8_to_srgb8_inplace(&mut image)?;
+            } else {
+                imageops::convert_srgb8_to_linear8_inplace(&mut image)?;
+            }
         }
     }
 
@@ -155,6 +137,28 @@ mod tests {
         for level in result.iter() {
             for pixel in level.as_slice().chunks_exact(4) {
                 assert_pixel_near(pixel, [200, 100, 50, 128], 2);
+            }
+        }
+    }
+
+    #[test]
+    fn srgb_resize_keeps_dark_colors() {
+        let image = rgba8_image(5, 3, PixelFormat::Rgba8UnormSrgb, &[[5, 5, 5, 255]; 15]);
+        let result = prepare(image, &options(&["bc1-srgb", "--square=-"])).unwrap();
+        assert_eq!((result.width(), result.height()), (3, 3));
+        for pixel in result.view().as_slice().chunks_exact(4) {
+            assert_pixel_near(pixel, [5, 5, 5, 255], 1);
+        }
+    }
+
+    #[test]
+    fn srgb_mip_chain_keeps_dark_colors() {
+        let image = rgba8_image(8, 8, PixelFormat::Rgba8UnormSrgb, &[[5, 5, 5, 255]; 64]);
+        let result = prepare(image, &options(&["bc1-srgb", "-m"])).unwrap();
+        assert_eq!(result.mip_level_count(), 4);
+        for level in result.iter() {
+            for pixel in level.as_slice().chunks_exact(4) {
+                assert_pixel_near(pixel, [5, 5, 5, 255], 1);
             }
         }
     }
