@@ -34,7 +34,7 @@ pub fn map_range(from_val: f32, min_from: f32, max_from: f32, min_to: f32, max_t
 }
 
 pub fn calc_num_mipmap_levels(width: u32, height: u32, depth: u32) -> u32 {
-    1 + (cmp::max(width, cmp::max(height, depth)) as f32).log2() as u32
+    u32::BITS - cmp::max(width, cmp::max(height, depth)).leading_zeros()
 }
 
 pub struct BlockIterator {
@@ -114,5 +114,19 @@ impl Iterator for BlockIterator {
             self.by += 1;
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mipmap_level_count() {
+        assert_eq!(calc_num_mipmap_levels(1, 1, 1), 1);
+        assert_eq!(calc_num_mipmap_levels(2, 1, 1), 2);
+        assert_eq!(calc_num_mipmap_levels(5, 7, 1), 3);
+        assert_eq!(calc_num_mipmap_levels(1024, 1024, 1), 11);
+        assert_eq!(calc_num_mipmap_levels(16384, 1, 1), 15);
     }
 }

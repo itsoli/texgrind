@@ -214,12 +214,9 @@ impl Image {
         let dimensions = kind.dimensions();
 
         for _ in 0..mip_level_count {
-            let width = cmp::max(1, w);
-            let height = cmp::max(1, h);
-            let depth = cmp::max(1, d);
-            let block_count_x = width.div_ceil(block_x);
-            let block_count_y = height.div_ceil(block_y);
-            let block_count_z = depth.div_ceil(block_z);
+            let block_count_x = w.div_ceil(block_x);
+            let block_count_y = h.div_ceil(block_y);
+            let block_count_z = d.div_ceil(block_z);
             let block_count = (block_count_x * block_count_y * block_count_z) as usize;
             let len = block_count * block_byte_len;
             let padding = pad_to::<4>(len); // align to 4 byte
@@ -240,9 +237,9 @@ impl Image {
                 offset += len + padding;
             }
 
-            w /= 2;
-            h /= 2;
-            d /= 2;
+            w = cmp::max(1, w / 2);
+            h = cmp::max(1, h / 2);
+            d = cmp::max(1, d / 2);
         }
 
         let buffer = vec![0; offset];
@@ -426,5 +423,43 @@ impl<'a> Iterator for ImageViewIteratorMut<'a> {
             }
             None => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mip_dimensions_never_reach_zero() {
+        let image = Image::new(
+            ImageKind::D2(616, 472),
+            PixelFormat::Bc1,
+            MipOption::Full,
+        )
+        .unwrap();
+        assert_eq!(image.mip_level_count(), 10);
+        let last = image.iter().last().unwrap();
+        assert_eq!(last.dimensions(), Dimensions::D2(1, 1));
+        assert_eq!(last.byte_len(), 8);
+    }
+
+    #[test]
+    fn mip_dimensions_of_non_square_image() {
+        let image = Image::new(ImageKind::D2(64, 4), PixelFormat::Rgba8Unorm, MipOption::Full)
+            .unwrap();
+        let dims: Vec<_> = image.iter().map(|v| v.dimensions()).collect();
+        assert_eq!(
+            dims,
+            [
+                Dimensions::D2(64, 4),
+                Dimensions::D2(32, 2),
+                Dimensions::D2(16, 1),
+                Dimensions::D2(8, 1),
+                Dimensions::D2(4, 1),
+                Dimensions::D2(2, 1),
+                Dimensions::D2(1, 1),
+            ]
+        );
     }
 }
