@@ -45,6 +45,8 @@ fn main() -> Result<()> {
         MipOption::MaxLevel(input_image.mip_level_count()),
     )?;
 
+    ktx::validate(&output_image)?;
+
     let mut encoder = create_encoder(options.format, input_image.format(), options.quality)?;
 
     for (input, mut output) in input_image.iter().zip(output_image.iter_mut()) {

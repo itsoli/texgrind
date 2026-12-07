@@ -74,7 +74,8 @@ fn key_value_byte_length(key: &str, value: &str) -> usize {
     align_to::<KTX_ALIGNMENT>(4 + key.len() + value.len() + 2)
 }
 
-pub fn write<W: io::Write>(image: &Image, options: KtxOptions, w: &mut W) -> Result<(), KtxError> {
+/// Checks that the image can be stored in a KTX file.
+pub fn validate(image: &Image) -> Result<(), KtxError> {
     if image.width() == 0 || image.width() > GL_MAX_TEXTURE_SIZE {
         return Err(KtxError::InvalidWidth);
     }
@@ -90,6 +91,11 @@ pub fn write<W: io::Write>(image: &Image, options: KtxOptions, w: &mut W) -> Res
     if image.array_layer_count() == 0 || image.array_layer_count() > GL_MAX_ARRAY_TEXTURE_LAYERS {
         return Err(KtxError::InvalidNumberOfLayers);
     }
+    Ok(())
+}
+
+pub fn write<W: io::Write>(image: &Image, options: KtxOptions, w: &mut W) -> Result<(), KtxError> {
+    validate(image)?;
 
     let (width, height, depth, array_layers, faces) = match image.kind() {
         ImageKind::D1(w) => (w, 0, 0, 0, 1),
@@ -203,6 +209,16 @@ mod tests {
         let mut data = Vec::new();
         write(&image, KtxOptions { yflipped }, &mut data).unwrap();
         data
+    }
+
+    #[test]
+    fn validate_rejects_oversized_images() {
+        let wide = Image::new(ImageKind::D2(16385, 1), PixelFormat::Bc1, MipOption::None).unwrap();
+        assert!(matches!(validate(&wide), Err(KtxError::InvalidWidth)));
+        let tall = Image::new(ImageKind::D2(1, 16385), PixelFormat::Bc1, MipOption::None).unwrap();
+        assert!(matches!(validate(&tall), Err(KtxError::InvalidHeight)));
+        let ok = Image::new(ImageKind::D2(16384, 1), PixelFormat::Bc1, MipOption::None).unwrap();
+        assert!(validate(&ok).is_ok());
     }
 
     #[test]
