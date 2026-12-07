@@ -12,6 +12,7 @@ pub enum ImageError {
     ImageBufferError(resize::ImageBufferError),
     ResizeError(resize::ResizeError),
     MappingError(resize::MappingError),
+    Invalid(&'static str),
 }
 
 impl error::Error for ImageError {}
@@ -25,6 +26,7 @@ impl fmt::Display for ImageError {
             ImageBufferError(err) => write!(fmt, "{}", err),
             ResizeError(err) => write!(fmt, "{}", err),
             MappingError(err) => write!(fmt, "{}", err),
+            Invalid(msg) => write!(fmt, "{}", msg),
         }
     }
 }
@@ -140,7 +142,7 @@ impl<'a> ImageViewMut<'a> {
     // todo: visibility imageops only, result
     pub(crate) fn set_format(&mut self, nformat: PixelFormat) -> Result<()> {
         if self.format.base_format() != nformat.base_format() {
-            panic!("incompatible format");
+            return Err(ImageError::Invalid("incompatible format"));
         }
 
         *self.format = nformat;
@@ -174,13 +176,10 @@ impl Image {
             ImageKind::D3(w, h, d) => (w, h, d, 1),
         };
         if width == 0 || height == 0 || depth == 0 || array_layer_count == 0 {
-            panic!("invalid image kind parameters");
+            return Err(ImageError::Invalid("invalid image dimensions"));
         }
-        match kind {
-            ImageKind::Cube(_, _) | ImageKind::CubeArray(_, _, _) if width != height => {
-                panic!("cube maps must be square");
-            }
-            _ => (),
+        if matches!(kind, ImageKind::Cube(..) | ImageKind::CubeArray(..)) && width != height {
+            return Err(ImageError::Invalid("cube maps must be square"));
         }
 
         let mip_level_count = match mip {
@@ -191,7 +190,7 @@ impl Image {
             }
         };
         if mip_level_count == 0 {
-            panic!("invalid number of mipmap levels");
+            return Err(ImageError::Invalid("invalid number of mipmap levels"));
         }
 
         let (block_size, block_byte_len) = format.describe();
@@ -201,7 +200,9 @@ impl Image {
         };
 
         if format.is_compressed() && block_size.len() != kind.dimensions().len() {
-            panic!("image dimensions incompatible to compression block dimensions");
+            return Err(ImageError::Invalid(
+                "image dimensions incompatible to compression block dimensions",
+            ));
         }
 
         let mut offset = 0;
@@ -471,6 +472,16 @@ mod tests {
             view.as_mut_slice().fill(10 + i as u8);
         }
         assert_eq!(image.buffer, [10, 10, 10, 0, 11, 11, 11, 0]);
+    }
+
+    #[test]
+    fn invalid_parameters_are_errors() {
+        let new = |kind, mip| Image::new(kind, PixelFormat::Rgba8Unorm, mip);
+        assert!(new(ImageKind::D2(0, 4), MipOption::None).is_err());
+        assert!(new(ImageKind::D2(4, 4), MipOption::MaxLevel(0)).is_err());
+        assert!(new(ImageKind::Cube(4, 8), MipOption::None).is_err());
+        assert!(new(ImageKind::Cube(4, 4), MipOption::None).is_ok());
+        assert!(Image::new(ImageKind::D3(4, 4, 4), PixelFormat::Bc1, MipOption::None).is_err());
     }
 
     #[test]

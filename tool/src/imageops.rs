@@ -26,12 +26,11 @@ static SRGB_MAPPER: LazyLock<resize::PixelComponentMapper> =
     LazyLock::new(resize::create_srgb_mapper);
 
 fn ensure_2d_rgba8(dimensions: Dimensions, format: PixelFormat) -> Result<()> {
-    match dimensions {
-        Dimensions::D2(_, _) => (),
-        _ => panic!("operation not supported for non-2d images"),
+    if !matches!(dimensions, Dimensions::D2(_, _)) {
+        return Err(ImageError::Invalid("operation not supported for non-2d images"));
     }
     if format != PixelFormat::Rgba8Unorm && format != PixelFormat::Rgba8UnormSrgb {
-        panic!("operation not supported for source pixel format"); // todo: error
+        return Err(ImageError::Invalid("operation not supported for pixel format"));
     }
     Ok(())
 }
@@ -39,10 +38,10 @@ fn ensure_2d_rgba8(dimensions: Dimensions, format: PixelFormat) -> Result<()> {
 /// copys input into output image provided that dimensions and formats match
 pub fn copy_in(input: &ImageView, output: &mut ImageViewMut) -> Result<()> {
     if input.format().base_format() != output.format().base_format() {
-        panic!("input image format incompatible with output"); // todo
+        return Err(ImageError::Invalid("input image format incompatible with output"));
     }
     if input.dimensions() != output.dimensions() {
-        panic!("input image dimensions incompatible with output"); // todo
+        return Err(ImageError::Invalid("input image dimensions incompatible with output"));
     }
     output.as_mut_slice().copy_from_slice(input.as_slice());
     output.set_format(input.format())?;
@@ -281,4 +280,32 @@ fn rgba8_image_mut<'a>(input: &'a mut ImageViewMut) -> Result<resize::images::Im
         input.as_mut_slice(),
         resize::PixelType::U8x4,
     )?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unsupported_images_are_errors() {
+        let mut volume = Image::new(
+            crate::image::ImageKind::D3(2, 2, 2),
+            PixelFormat::Rgba8Unorm,
+            crate::image::MipOption::None,
+        )
+        .unwrap();
+        assert!(flip_y_rgba8_inplace(&mut volume.mut_view()).is_err());
+
+        let mut compressed = Image::new_2d(4, 4, PixelFormat::Bc1).unwrap();
+        assert!(flip_y_rgba8_inplace(&mut compressed.mut_view()).is_err());
+    }
+
+    #[test]
+    fn copy_requires_matching_dimensions_and_format() {
+        let src = Image::new_2d(2, 2, PixelFormat::Rgba8Unorm).unwrap();
+        let mut other_size = Image::new_2d(4, 2, PixelFormat::Rgba8Unorm).unwrap();
+        assert!(copy_in(&src.view(), &mut other_size.mut_view()).is_err());
+        let mut other_format = Image::new_2d(2, 2, PixelFormat::Bc1).unwrap();
+        assert!(copy_in(&src.view(), &mut other_format.mut_view()).is_err());
+    }
 }

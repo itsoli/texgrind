@@ -52,7 +52,9 @@ pub(crate) fn create_encoder(
 
     // todo
     if input_format.is_srgb() != output_format.is_srgb() {
-        panic!("input and output formats different color space");
+        return Err(CodecError::Specific(
+            "input and output formats have different color spaces".to_string(),
+        ));
     }
 
     let encoder = match output_format.compression_format() {
@@ -78,12 +80,14 @@ pub(crate) fn create_encoder(
                 Box::new(Bc7Encoder::new(quality, output_format.is_srgb())?) as Box<dyn Encoder>
             }
             _ => Box::new(RgbcxEncoder::new(
-                BcFormat::try_from(output_format).unwrap(),
+                BcFormat::try_from(output_format)
+                    .map_err(|_| CodecError::UnsupportedOutputFormat(output_format))?,
                 quality,
             )?) as Box<dyn Encoder>,
         },
         Some(CompressionFormat::Etc) | Some(CompressionFormat::Etc2) => Box::new(EtcEncoder::new(
-            EtcFormat::try_from(output_format).unwrap(),
+            EtcFormat::try_from(output_format)
+                .map_err(|_| CodecError::UnsupportedOutputFormat(output_format))?,
         )?)
             as Box<dyn Encoder>,
         _ => {
@@ -92,4 +96,27 @@ pub(crate) fn create_encoder(
     };
 
     Ok(encoder)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mismatched_color_spaces_are_errors() {
+        let result = create_encoder(PixelFormat::Bc7Srgb, PixelFormat::Rgba8Unorm, 50.0);
+        assert!(matches!(result, Err(CodecError::Specific(_))));
+    }
+
+    #[test]
+    fn compressed_input_is_an_error() {
+        let result = create_encoder(PixelFormat::Bc7, PixelFormat::Bc1, 50.0);
+        assert!(matches!(result, Err(CodecError::UnsupportedInputFormat(_))));
+    }
+
+    #[test]
+    fn uncompressed_output_is_an_error() {
+        let result = create_encoder(PixelFormat::Rgba8Unorm, PixelFormat::Rgba8Unorm, 50.0);
+        assert!(matches!(result, Err(CodecError::UnsupportedOutputFormat(_))));
+    }
 }

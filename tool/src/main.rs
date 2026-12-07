@@ -26,8 +26,7 @@ fn main() -> Result<()> {
     if let Some(jobs) = options.jobs {
         rayon::ThreadPoolBuilder::new()
             .num_threads(jobs)
-            .build_global()
-            .unwrap();
+            .build_global()?;
     }
 
     let input_color_space = options.resolved_input_color_space();
