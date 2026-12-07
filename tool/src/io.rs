@@ -48,10 +48,32 @@ impl<'a, W: Write> Writer<'a, W> {
     }
 
     pub fn align<const ALIGNMENT: usize>(&mut self) -> Result<()> {
-        let padded_len = align_to::<ALIGNMENT>(self.offset());
-        while self.len() < padded_len {
-            self.write_all(&[0])?
-        }
-        Ok(())
+        let padding = align_to::<ALIGNMENT>(self.offset()) - self.offset();
+        self.write_all(&[0; ALIGNMENT][..padding])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn align_pads_relative_to_offset() {
+        let mut out = Vec::new();
+        let mut writer = Writer::with_offset(&mut out, 3);
+        writer.write_all(&[1, 2]).unwrap(); // absolute offset 5
+        writer.align::<4>().unwrap();
+        assert_eq!(writer.offset(), 8);
+        assert_eq!(writer.len(), 5);
+        assert_eq!(out, [1, 2, 0, 0, 0]);
+    }
+
+    #[test]
+    fn align_does_not_pad_aligned_data() {
+        let mut out = Vec::new();
+        let mut writer = Writer::new(&mut out);
+        writer.write_u32(7).unwrap();
+        writer.align::<4>().unwrap();
+        assert_eq!(out.len(), 4);
     }
 }
