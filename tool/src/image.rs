@@ -181,10 +181,8 @@ impl Image {
             panic!("invalid image kind parameters");
         }
         match kind {
-            ImageKind::Cube(_, _) | ImageKind::CubeArray(_, _, _) => {
-                if width != height {
-                    panic!("cube maps must be square");
-                }
+            ImageKind::Cube(_, _) | ImageKind::CubeArray(_, _, _) if width != height => {
+                panic!("cube maps must be square");
             }
             _ => (),
         }
@@ -219,9 +217,9 @@ impl Image {
             let width = cmp::max(1, w);
             let height = cmp::max(1, h);
             let depth = cmp::max(1, d);
-            let block_count_x = (width + block_x - 1) / block_x;
-            let block_count_y = (height + block_y - 1) / block_y;
-            let block_count_z = (depth + block_z - 1) / block_z;
+            let block_count_x = width.div_ceil(block_x);
+            let block_count_y = height.div_ceil(block_y);
+            let block_count_z = depth.div_ceil(block_z);
             let block_count = (block_count_x * block_count_y * block_count_z) as usize;
             let len = block_count * block_byte_len;
             let padding = pad_to::<4>(len); // align to 4 byte
@@ -311,7 +309,7 @@ impl Image {
         (mipmap_level * self.array_layer_count() + array_layer) as usize
     }
 
-    pub fn view_at(&self, mipmap_level: u32, array_layer: u32) -> ImageView {
+    pub fn view_at(&self, mipmap_level: u32, array_layer: u32) -> ImageView<'_> {
         let e = &self.elements[self.index_of(mipmap_level, array_layer)];
         ImageView {
             dimensions: e.dimensions,
@@ -320,7 +318,7 @@ impl Image {
         }
     }
 
-    pub fn mut_view_at(&mut self, mipmap_level: u32, array_layer: u32) -> ImageViewMut {
+    pub fn mut_view_at(&mut self, mipmap_level: u32, array_layer: u32) -> ImageViewMut<'_> {
         let index = self.index_of(mipmap_level, array_layer);
         let e = &mut self.elements[index];
         ImageViewMut {
@@ -330,22 +328,22 @@ impl Image {
         }
     }
 
-    pub fn view(&self) -> ImageView {
+    pub fn view(&self) -> ImageView<'_> {
         self.view_at(0, 0)
     }
 
-    pub fn mut_view(&mut self) -> ImageViewMut {
+    pub fn mut_view(&mut self) -> ImageViewMut<'_> {
         self.mut_view_at(0, 0)
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = ImageView> {
+    pub fn iter(&self) -> impl Iterator<Item = ImageView<'_>> {
         ImageViewIterator {
             slice: self.buffer.as_slice(),
             element: self.elements.iter(),
         }
     }
 
-    pub fn iter_mut(&mut self) -> impl Iterator<Item = ImageViewMut> {
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = ImageViewMut<'_>> {
         ImageViewIteratorMut {
             slice: self.buffer.as_mut_slice(),
             element: self.elements.iter_mut(),

@@ -37,32 +37,18 @@ pub fn copy_in(input: &ImageView, output: &mut ImageViewMut) -> Result<()> {
 pub fn flip_y_rgba8_inplace(input: &mut ImageViewMut) -> Result<()> {
     ensure_2d_rgba8(input.dimensions(), input.format())?;
     let row_len = input.width() as usize * input.format().byte_size();
-    let mut lo = 0;
-    let mut hi = input.height() as usize - 1;
-    let slice = input.as_mut_slice();
-    while lo < hi {
-        let mut i = lo * row_len;
-        let mut j = hi * row_len;
-        for _ in 0..row_len {
-            slice.swap(i, j);
-            i += 1;
-            j += 1;
-        }
-        lo += 1;
-        hi -= 1;
+    if row_len == 0 {
+        return Ok(());
     }
-    // let mut i = 0;
-    // let mut j = (input.height() as usize - 1) * row_len;
-    // let slice = input.as_mut_slice();
-    // while i < j {
-    //     let end = i + row_len;
-    //     while i < end {
-    //         slice.swap(i, j);
-    //         i += 1;
-    //         j += 1;
-    //     }
-    //     j -= row_len * 2;
-    // }
+    let rows = input.height() as usize;
+    let (top, bottom) = input.as_mut_slice().split_at_mut(rows / 2 * row_len);
+    let bottom = &mut bottom[rows % 2 * row_len..]; // skip middle row if odd
+    for (t, b) in top
+        .chunks_exact_mut(row_len)
+        .zip(bottom.chunks_exact_mut(row_len).rev())
+    {
+        t.swap_with_slice(b);
+    }
     Ok(())
 }
 

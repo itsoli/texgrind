@@ -1,7 +1,7 @@
 use std::cmp;
 
 pub const fn align_to<const ALIGNMENT: usize>(n: usize) -> usize {
-    (n + ALIGNMENT - 1) / ALIGNMENT * ALIGNMENT
+    n.div_ceil(ALIGNMENT) * ALIGNMENT
 }
 
 pub const fn pad_to<const ALIGNMENT: usize>(len: usize) -> usize {
@@ -63,8 +63,8 @@ impl BlockIterator {
         block_y: u32,
         start: u32,
     ) -> Self {
-        let block_count_x = (width + block_x - 1) / block_x;
-        let block_count_y = (height + block_y - 1) / block_y;
+        let block_count_x = width.div_ceil(block_x);
+        let block_count_y = height.div_ceil(block_y);
 
         Self {
             // width,

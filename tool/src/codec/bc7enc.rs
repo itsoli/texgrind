@@ -120,8 +120,8 @@ impl Encoder for Bc7Encoder {
 
         let block_x = BLOCK_SIZE_X as u32;
         let block_y = BLOCK_SIZE_Y as u32;
-        let block_count_x = (width + block_x - 1) / block_x;
-        let block_count_y = (height + block_y - 1) / block_y;
+        let block_count_x = width.div_ceil(block_x);
+        let block_count_y = height.div_ceil(block_y);
         let block_count = block_count_x * block_count_y;
         if dst.len() != block_count as usize * BLOCK_BYTE_LEN {
             return Err(CodecError::Specific("invalid dst len".to_string()));

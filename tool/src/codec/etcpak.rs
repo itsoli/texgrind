@@ -142,8 +142,8 @@ impl Encoder for EtcEncoder {
         let block_bytes = self.format.block_bytes();
         let (block_x, block_y) = self.format.block_size();
 
-        let block_count_x = (width + block_x - 1) / block_x;
-        let block_count_y = (height + block_y - 1) / block_y;
+        let block_count_x = width.div_ceil(block_x);
+        let block_count_y = height.div_ceil(block_y);
 
         let thread_count = cmp::min(rayon::current_num_threads(), block_count_y);
 
