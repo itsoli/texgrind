@@ -103,7 +103,7 @@ pub fn write<W: io::Write>(image: &Image, options: KtxOptions, w: &mut W) -> Res
 
     let key_value_pairs = [[
         "KTXorientation",
-        &format!("S=r T={}", if options.yflipped { "u" } else { "d" }),
+        &format!("S=r,T={}", if options.yflipped { "u" } else { "d" }),
     ]];
 
     let key_value_data_len = key_value_pairs.iter().fold(0, |len, [key, value]| {
@@ -155,7 +155,7 @@ pub fn write<W: io::Write>(image: &Image, options: KtxOptions, w: &mut W) -> Res
 
     // key value data
     for [key, value] in &key_value_pairs {
-        let len = key.len() + value.len() + 1;
+        let len = key.len() + 1 + value.len() + 1; // both strings are NUL terminated
         w.write_u32(len as u32)?;
         w.write_cstring(key)?;
         w.write_cstring(value)?;
@@ -185,4 +185,36 @@ pub fn write<W: io::Write>(image: &Image, options: KtxOptions, w: &mut W) -> Res
     assert_eq!(w.len(), ktx_len, "KTX data length mismatch");
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::image::MipOption;
+    use crate::types::PixelFormat;
+
+    fn u32_at(data: &[u8], offset: usize) -> u32 {
+        u32::from_le_bytes(data[offset..offset + 4].try_into().unwrap())
+    }
+
+    fn written(yflipped: bool) -> Vec<u8> {
+        let image =
+            Image::new(ImageKind::D2(4, 4), PixelFormat::Bc1, MipOption::None).unwrap();
+        let mut data = Vec::new();
+        write(&image, KtxOptions { yflipped }, &mut data).unwrap();
+        data
+    }
+
+    #[test]
+    fn orientation_metadata_is_spec_conformant() {
+        for (yflipped, orientation) in [(false, "S=r,T=d"), (true, "S=r,T=u")] {
+            let data = written(yflipped);
+            let kv_bytes = u32_at(&data, 60) as usize;
+            let size = u32_at(&data, KTX_HEADER_LENGTH) as usize;
+            let pair = &data[KTX_HEADER_LENGTH + 4..KTX_HEADER_LENGTH + 4 + size];
+            let expected = format!("KTXorientation\0{orientation}\0");
+            assert_eq!(pair, expected.as_bytes());
+            assert_eq!(kv_bytes, align_to::<KTX_ALIGNMENT>(4 + size));
+        }
+    }
 }
