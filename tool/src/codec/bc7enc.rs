@@ -46,8 +46,12 @@ impl Bc7Encoder {
     }
 
     fn compress(&self, block_offset: usize, block: &[u32], dst_offset: usize, dst: &mut [u64]) {
+        let count = (block_offset / (BLOCK_SIZE_X * BLOCK_SIZE_Y)) as u32;
+        assert!(
+            dst_offset + count as usize * BLOCK_BYTE_LEN / size_of::<u64>() <= dst.len(),
+            "bc7 destination overrun"
+        );
         unsafe {
-            let count = (block_offset / (BLOCK_SIZE_X * BLOCK_SIZE_Y)) as u32;
             let src_ptr = block.as_ptr();
             let dst_ptr = dst.as_mut_ptr().add(dst_offset);
             let params = &self.params as *const _;
@@ -80,14 +84,12 @@ impl Bc7Encoder {
         const BLOCK_BUFFER_LEN: usize = BLOCK_SIZE_X * BLOCK_SIZE_Y * BLOCK_ENCODE_COUNT;
         let mut block: [u32; BLOCK_BUFFER_LEN] = [0; BLOCK_BUFFER_LEN];
         let mut block_offset = 0;
-        let mut block_index = 0;
         let mut dst_offset = 0;
 
-        for src_offset in BlockIterator::new(1, width, height, block_x, block_y, block_start) {
-            if block_index >= block_count {
-                break;
-            }
-
+        let pixel_count = block_count as usize * BLOCK_SIZE_X * BLOCK_SIZE_Y;
+        for src_offset in
+            BlockIterator::new(1, width, height, block_x, block_y, block_start).take(pixel_count)
+        {
             block[block_offset] = src[src_offset];
 
             block_offset += 1;
@@ -96,7 +98,6 @@ impl Bc7Encoder {
                 self.compress(block_offset, &block, dst_offset, dst);
 
                 block_offset = 0;
-                block_index += 1;
                 dst_offset += dst_stride;
             }
         }
