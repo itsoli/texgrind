@@ -367,8 +367,9 @@ impl Iterator for ImageContainerIterator {
     fn next(&mut self) -> Option<Self::Item> {
         while self.mipmap_level < self.mipmap_level_len {
             if self.array_layer < self.array_layer_len {
+                let part = (self.mipmap_level, self.array_layer);
                 self.array_layer += 1;
-                return Some((self.mipmap_level, self.array_layer));
+                return Some(part);
             }
             self.mipmap_level += 1;
             self.array_layer = 0;
@@ -442,6 +443,18 @@ mod tests {
             buffer: vec![1, 2, 3, 0, 4, 5, 6, 0],
             elements: vec![element(0), element(4)],
         }
+    }
+
+    #[test]
+    fn parts_enumerate_levels_and_layers() {
+        let image = Image::new(
+            ImageKind::D2Array(2, 2, 3),
+            PixelFormat::Rgba8Unorm,
+            MipOption::Full,
+        )
+        .unwrap();
+        let parts: Vec<_> = image.parts().collect();
+        assert_eq!(parts, [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)]);
     }
 
     #[test]
