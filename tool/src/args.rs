@@ -189,7 +189,7 @@ pub(crate) struct Options {
     #[clap(long, value_enum, default_value = "lanczos3")]
     pub filter: ResizeFilter,
     /// Number of mipmap levels to generate
-    #[clap(short, long)]
+    #[clap(short, long, value_parser = clap::value_parser!(u32).range(1..))]
     pub mipmaps: Option<Option<u32>>,
     /// Ensure image dimensions are a power of two (downscale if necessary)
     #[clap(long, value_enum, value_name = "+|-")]
@@ -217,4 +217,25 @@ impl Options {
 
 pub(crate) fn parse() -> Options {
     Options::parse()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn try_parse(args: &[&str]) -> Result<Options, clap::Error> {
+        Options::try_parse_from(["texgrind"].iter().chain(args))
+    }
+
+    #[test]
+    fn mipmaps_accepts_flag_and_count() {
+        assert_eq!(try_parse(&["bc7"]).unwrap().mipmaps, None);
+        assert_eq!(try_parse(&["bc7", "-m"]).unwrap().mipmaps, Some(None));
+        assert_eq!(try_parse(&["bc7", "-m", "3"]).unwrap().mipmaps, Some(Some(3)));
+    }
+
+    #[test]
+    fn mipmaps_rejects_zero() {
+        assert!(try_parse(&["bc7", "-m", "0"]).is_err());
+    }
 }
