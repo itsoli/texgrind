@@ -182,7 +182,7 @@ pub(crate) struct Options {
     #[clap(short, long, value_parser)]
     pub output: Option<PathBuf>,
     /// A float value between 0 (fastest) and 100 (best quality) controlling the
-    /// quality vs performance trade-off
+    /// quality vs performance trade-off (ignored for ETC formats)
     #[clap(short, long, default_value = "80")]
     pub quality: f32,
     /// Interpolation filter to use when resizing
@@ -191,10 +191,10 @@ pub(crate) struct Options {
     /// Number of mipmap levels to generate
     #[clap(short, long, value_parser = clap::value_parser!(u32).range(1..))]
     pub mipmaps: Option<Option<u32>>,
-    /// Ensure image dimensions are a power of two (downscale if necessary)
+    /// Resize to power-of-two dimensions: up (+, default) or down (-)
     #[clap(long, value_enum, value_name = "+|-")]
     pub pot: Option<Option<Sign>>,
-    /// Ensure all image dimensions are equal (downscale if necessary)
+    /// Resize to equal width and height: up to the larger (+, default) or down to the smaller (-)
     #[clap(long, value_enum, value_name = "+|-")]
     pub square: Option<Option<Sign>>,
     /// Flip image in the vertical axis prior to compression
