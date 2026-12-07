@@ -3,7 +3,6 @@ use std::sync::LazyLock;
 
 use crate::image::{Image, ImageError, ImageView, ImageViewMut, Result};
 use crate::types::{Dimensions, PixelFormat, ResizeFilter};
-use crate::util::{f32_to_unorm8, unorm8_to_f32};
 
 impl From<resize::ImageBufferError> for ImageError {
     fn from(err: resize::ImageBufferError) -> Self {
@@ -253,74 +252,33 @@ pub fn extend<PixelType: rgb::Pod>(
 }
 */
 
-/// converts linear rgba unorm8 to srgb
-unsafe fn convert_linear8_to_srgb8_internal(len: usize, src: *const u8, dst: *mut u8) {
-    let mut i = 0;
-    while i < len {
-        let srgb = fast_srgb8::f32x4_to_srgb8([
-            unorm8_to_f32(*src.add(i)),
-            unorm8_to_f32(*src.add(i + 1)),
-            unorm8_to_f32(*src.add(i + 2)),
-            0.0,
-        ]);
-
-        dst.add(i).write(srgb[0]);
-        i += 1;
-        dst.add(i).write(srgb[1]);
-        i += 1;
-        dst.add(i).write(srgb[2]);
-        i += 1;
-        dst.add(i).write(*src.add(i));
-        i += 1;
-    }
-}
-
 /// inplace converts linear rgba unorm8 to srgb
 pub fn convert_linear8_to_srgb8_inplace(input: &mut ImageViewMut) -> Result<()> {
     ensure_2d_rgba8(input.dimensions(), input.format())?;
     if input.format() != PixelFormat::Rgba8UnormSrgb {
-        unsafe {
-            convert_linear8_to_srgb8_internal(
-                input.byte_len(),
-                input.as_slice().as_ptr(),
-                input.as_mut_slice().as_mut_ptr(),
-            );
-        }
+        let mut image = rgba8_image_mut(input)?;
+        SRGB_MAPPER.backward_map_inplace(&mut image)?;
         input.set_format(PixelFormat::Rgba8UnormSrgb)?;
     }
     Ok(())
-}
-
-/// converts srgb to linear rgba unorm8
-unsafe fn convert_srgb8_to_linear8_internal(len: usize, src: *const u8, dst: *mut u8) {
-    let mut i = 0;
-    while i < len {
-        dst.add(i)
-            .write(f32_to_unorm8(fast_srgb8::srgb8_to_f32(*src.add(i))));
-        i += 1;
-        dst.add(i)
-            .write(f32_to_unorm8(fast_srgb8::srgb8_to_f32(*src.add(i))));
-        i += 1;
-        dst.add(i)
-            .write(f32_to_unorm8(fast_srgb8::srgb8_to_f32(*src.add(i))));
-        i += 1;
-        dst.add(i).write(*src.add(i));
-        i += 1;
-    }
 }
 
 /// inplace converts srgb to linear rgba unorm8
 pub fn convert_srgb8_to_linear8_inplace(input: &mut ImageViewMut) -> Result<()> {
     ensure_2d_rgba8(input.dimensions(), input.format())?;
     if input.format() != PixelFormat::Rgba8Unorm {
-        unsafe {
-            convert_srgb8_to_linear8_internal(
-                input.byte_len(),
-                input.as_slice().as_ptr(),
-                input.as_mut_slice().as_mut_ptr(),
-            );
-        }
+        let mut image = rgba8_image_mut(input)?;
+        SRGB_MAPPER.forward_map_inplace(&mut image)?;
         input.set_format(PixelFormat::Rgba8Unorm)?;
     }
     Ok(())
+}
+
+fn rgba8_image_mut<'a>(input: &'a mut ImageViewMut) -> Result<resize::images::Image<'a>> {
+    Ok(resize::images::Image::from_slice_u8(
+        input.width(),
+        input.height(),
+        input.as_mut_slice(),
+        resize::PixelType::U8x4,
+    )?)
 }

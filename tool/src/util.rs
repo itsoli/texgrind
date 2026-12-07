@@ -17,14 +17,6 @@ pub fn prev_power_of_two(x: u32) -> u32 {
     }
 }
 
-pub fn f32_to_unorm8(x: f32) -> u8 {
-    (x * u8::MAX as f32) as u8
-}
-
-pub fn unorm8_to_f32(x: u8) -> f32 {
-    x as f32 / u8::MAX as f32
-}
-
 /// Linearly maps value from one range to another (max inclusive).
 pub fn map_range(from_val: f32, min_from: f32, max_from: f32, min_to: f32, max_to: f32) -> f32 {
     let from_len = max_from - min_from + 1.0;

@@ -11,6 +11,5 @@ bc7enc-sys = { path = "../bc7enc-sys" }
 clap = { version = "^4.6.10", features = ["derive"] }
 etcpak-sys = { path = "../etcpak-sys" }
 fast_image_resize = "^6.2.0"
-fast-srgb8 = "^1.0.0"
 rayon = "^1.12.0"
 wuffs-sys = { path = "../wuffs-sys" }

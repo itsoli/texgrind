@@ -194,4 +194,14 @@ mod tests {
             assert_pixel_near(pixel, [55, 55, 55, 200], 1);
         }
     }
+
+    #[test]
+    fn explicit_linear_input_converts_to_srgb() {
+        let image = rgba8_image(2, 2, PixelFormat::Rgba8Unorm, &[[55, 0, 255, 200]; 4]);
+        let result = prepare(image, &options(&["bc7-srgb", "-c", "linear"])).unwrap();
+        assert_eq!(result.format(), PixelFormat::Rgba8UnormSrgb);
+        for pixel in result.view().as_slice().chunks_exact(4) {
+            assert_pixel_near(pixel, [128, 0, 255, 200], 1);
+        }
+    }
 }

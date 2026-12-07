@@ -133,16 +133,8 @@ impl<'a> ImageViewMut<'a> {
         *self.format
     }
     #[inline(always)]
-    pub fn as_slice(&self) -> &[u8] {
-        self.data
-    }
-    #[inline(always)]
     pub fn as_mut_slice(&mut self) -> &mut [u8] {
         self.data
-    }
-    #[inline(always)]
-    pub fn byte_len(&self) -> usize {
-        self.data.len()
     }
 
     // todo: visibility imageops only, result
