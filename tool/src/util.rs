@@ -86,7 +86,7 @@ impl Iterator for BlockIterator {
                     if self.ix < self.block_x {
                         let offset_start = cmp::min(
                             self.y_max,
-                            (self.by * self.block_x + self.iy) * self.x_stride,
+                            (self.by * self.block_y + self.iy) * self.x_stride,
                         );
                         let offset_max = offset_start + self.x_max;
                         let offset = cmp::min(
@@ -112,6 +112,50 @@ impl Iterator for BlockIterator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn reference_offsets(
+        stride: u32,
+        (width, height): (u32, u32),
+        (block_x, block_y): (u32, u32),
+    ) -> Vec<usize> {
+        let mut offsets = Vec::new();
+        for by in 0..height.div_ceil(block_y) {
+            for bx in 0..width.div_ceil(block_x) {
+                for iy in 0..block_y {
+                    for ix in 0..block_x {
+                        let x = cmp::min(bx * block_x + ix, width - 1);
+                        let y = cmp::min(by * block_y + iy, height - 1);
+                        offsets.push(((y * width + x) * stride) as usize);
+                    }
+                }
+            }
+        }
+        offsets
+    }
+
+    #[test]
+    fn block_iterator_matches_reference() {
+        for stride in [1, 4] {
+            for dims in [(8, 8), (5, 3), (1, 1), (9, 7), (4, 16)] {
+                for block in [(4, 4), (4, 2), (2, 4), (5, 3), (12, 12)] {
+                    let actual: Vec<usize> =
+                        BlockIterator::new(stride, dims.0, dims.1, block.0, block.1, 0).collect();
+                    assert_eq!(
+                        actual,
+                        reference_offsets(stride, dims, block),
+                        "stride {stride} dims {dims:?} block {block:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn block_iterator_starts_at_given_block() {
+        let all: Vec<usize> = BlockIterator::new(1, 9, 7, 4, 4, 0).collect();
+        let from_second_row: Vec<usize> = BlockIterator::new(1, 9, 7, 4, 4, 3).collect();
+        assert_eq!(from_second_row, all[3 * 16..]);
+    }
 
     #[test]
     fn mipmap_level_count() {
