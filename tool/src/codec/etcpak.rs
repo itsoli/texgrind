@@ -145,6 +145,10 @@ impl Encoder for EtcEncoder {
         let block_count_x = width.div_ceil(block_x);
         let block_count_y = height.div_ceil(block_y);
 
+        if dst.len() != block_count_x * block_count_y * block_bytes {
+            return Err(CodecError::Specific("invalid dst len".to_string()));
+        }
+
         let thread_count = cmp::min(rayon::current_num_threads(), block_count_y);
 
         if thread_count > 1 {

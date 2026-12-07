@@ -13,6 +13,8 @@ mod io;
 mod ktx;
 mod ktx2;
 mod pipeline;
+#[cfg(test)]
+mod test_support;
 mod types;
 mod util;
 mod vk_format;

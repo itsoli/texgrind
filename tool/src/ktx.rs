@@ -231,6 +231,36 @@ mod tests {
     }
 
     #[test]
+    fn every_format_is_written_with_its_gl_header_and_level_sizes() {
+        use crate::test_support::{encoded_image, expected};
+        use clap::ValueEnum;
+
+        for &format in PixelFormat::value_variants() {
+            let want = expected(format);
+            let image = encoded_image(format, 5, 7);
+            let mut data = Vec::new();
+            write(&image, KtxOptions::default(), &mut data).unwrap();
+
+            assert_eq!(u32_at(&data, 16), 0, "{format:?} glType");
+            assert_eq!(u32_at(&data, 20), 1, "{format:?} glTypeSize");
+            assert_eq!(u32_at(&data, 24), 0, "{format:?} glFormat");
+            assert_eq!(Some(u32_at(&data, 28)), want.gl, "{format:?} glInternalFormat");
+            assert_eq!(u32_at(&data, 32), want.gl_base, "{format:?} glBaseInternalFormat");
+            assert_eq!(u32_at(&data, 36), 5, "{format:?} pixelWidth");
+            assert_eq!(u32_at(&data, 40), 7, "{format:?} pixelHeight");
+            assert_eq!(u32_at(&data, 56), 3, "{format:?} numberOfMipmapLevels");
+
+            let mut offset = KTX_HEADER_LENGTH + u32_at(&data, 60) as usize;
+            for (w, h) in [(5, 7), (2, 3), (1, 1)] {
+                let size = u32_at(&data, offset) as usize;
+                assert_eq!(size, want.level_bytes(w, h), "{format:?} level {w}x{h}");
+                offset += 4 + align_to::<KTX_ALIGNMENT>(size);
+            }
+            assert_eq!(offset, data.len(), "{format:?} file length");
+        }
+    }
+
+    #[test]
     fn orientation_metadata_is_spec_conformant() {
         for (yflipped, orientation) in [(false, "S=r,T=d"), (true, "S=r,T=u")] {
             let data = written(yflipped);

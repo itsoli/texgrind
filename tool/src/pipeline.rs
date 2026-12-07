@@ -163,6 +163,82 @@ mod tests {
         }
     }
 
+    fn gradient(width: u32, height: u32) -> Image {
+        use crate::image::MipOption;
+        use crate::test_support::gradient_rgba8;
+        gradient_rgba8(width, height, PixelFormat::Rgba8Unorm, MipOption::None, true)
+    }
+
+    #[test]
+    fn size_and_mip_options_determine_the_output_chain() {
+        // (arguments, base size, mip level count)
+        let cases: [(&[&str], (u32, u32), u32); 11] = [
+            (&[], (5, 3), 1),
+            (&["--pot"], (8, 4), 1),
+            (&["--pot=-"], (4, 2), 1),
+            (&["--square"], (5, 5), 1),
+            (&["--square=-"], (3, 3), 1),
+            (&["--pot", "--square"], (8, 8), 1),
+            (&["--pot=-", "--square=-"], (2, 2), 1),
+            (&["-m"], (5, 3), 3),
+            (&["-m=2"], (5, 3), 2),
+            (&["-m=9"], (5, 3), 3),
+            (&["--pot", "-m"], (8, 4), 4),
+        ];
+        for (args, (width, height), levels) in cases {
+            let args: Vec<_> = ["bc7"].into_iter().chain(args.iter().copied()).collect();
+            let result = prepare(gradient(5, 3), &options(&args)).unwrap();
+            assert_eq!((result.width(), result.height()), (width, height), "{args:?}");
+            assert_eq!(result.mip_level_count(), levels, "{args:?}");
+            for (i, level) in result.iter().enumerate() {
+                assert_eq!(
+                    (level.width(), level.height()),
+                    ((width >> i).max(1), (height >> i).max(1)),
+                    "{args:?} level {i}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn no_options_pass_the_image_through_unchanged() {
+        let input = gradient(5, 3);
+        let expected = input.view().as_slice().to_vec();
+        let result = prepare(input, &options(&["bc7"])).unwrap();
+        assert_eq!(result.format(), PixelFormat::Rgba8Unorm);
+        assert_eq!(result.view().as_slice(), expected);
+    }
+
+    #[test]
+    fn yflip_flips_every_mip_level() {
+        let plain = prepare(gradient(8, 8), &options(&["bc7", "-m", "--filter", "box"])).unwrap();
+        let flipped = prepare(
+            gradient(8, 8),
+            &options(&["bc7", "-m", "--filter", "box", "--yflip"]),
+        )
+        .unwrap();
+        assert_eq!(plain.mip_level_count(), 4);
+        assert_eq!(flipped.mip_level_count(), 4);
+        for (plain, flipped) in plain.iter().zip(flipped.iter()) {
+            let row_len = plain.width() as usize * 4;
+            let reversed: Vec<u8> = plain
+                .as_slice()
+                .chunks_exact(row_len)
+                .rev()
+                .flatten()
+                .copied()
+                .collect();
+            for (a, b) in flipped.as_slice().iter().zip(&reversed) {
+                assert!(a.abs_diff(*b) <= 1, "level {}x{}", plain.width(), plain.height());
+            }
+        }
+        // the flip really happens: first and last rows differ in the gradient
+        assert_ne!(
+            plain.view().as_slice()[..32],
+            flipped.view().as_slice()[..32]
+        );
+    }
+
     #[test]
     fn input_color_space_defaults_to_output_format() {
         assert_eq!(options(&["bc5"]).resolved_input_color_space(), ColorSpace::Linear);

@@ -161,6 +161,43 @@ mod tests {
     }
 
     #[test]
+    fn every_format_is_written_with_its_vk_format_descriptor_and_level_sizes() {
+        use crate::test_support::{encoded_image, expected};
+        use clap::ValueEnum;
+
+        for &format in PixelFormat::value_variants() {
+            let want = expected(format);
+            let image = encoded_image(format, 5, 7);
+            let mut data = Vec::new();
+            write(&image, KtxOptions::default(), &mut data).unwrap();
+
+            assert_eq!(Some(u32_at(&data, 12)), want.vk, "{format:?} vkFormat");
+            assert_eq!(u32_at(&data, 20), 5, "{format:?} pixelWidth");
+            assert_eq!(u32_at(&data, 24), 7, "{format:?} pixelHeight");
+            let dfd_offset = u32_at(&data, 48) as usize;
+            let dfd_length = u32_at(&data, 52) as usize;
+            assert_eq!(
+                data[dfd_offset..dfd_offset + dfd_length],
+                dfd(format).unwrap(),
+                "{format:?} data format descriptor"
+            );
+
+            let levels = levels(&data);
+            assert_eq!(levels.len(), 3, "{format:?} levelCount");
+            for (level, (w, h)) in levels.iter().zip([(5, 7), (2, 3), (1, 1)]) {
+                assert_eq!(level.length, want.level_bytes(w, h), "{format:?} level {w}x{h}");
+                assert_eq!(level.uncompressed_length, level.length, "{format:?}");
+                assert_eq!(level.offset % lcm(want.bytes, 4), 0, "{format:?} level alignment");
+            }
+            assert_eq!(
+                levels[0].offset + levels[0].length,
+                data.len(),
+                "{format:?} file length"
+            );
+        }
+    }
+
+    #[test]
     fn lcm_of_block_size_and_four() {
         assert_eq!(lcm(8, 4), 8);
         assert_eq!(lcm(16, 4), 16);

@@ -191,3 +191,58 @@ impl From<PixelFormat> for GLPixelFormat {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::expected;
+    use clap::ValueEnum;
+
+    #[test]
+    fn gl_formats_match_the_registry() {
+        for &format in PixelFormat::value_variants() {
+            let want = expected(format);
+            let gl = GLPixelFormat::from(format);
+            assert_eq!(Some(gl.gl_internal_format), want.gl, "{format:?} internal format");
+            assert_eq!(gl.gl_base_internal_format, want.gl_base, "{format:?} base format");
+            assert_ne!(gl.gl_internal_format, GL_INVALID_ENUM, "{format:?}");
+        }
+    }
+
+    #[test]
+    fn compressed_formats_use_zero_type_and_format() {
+        for &format in PixelFormat::value_variants() {
+            let gl = GLPixelFormat::from(format);
+            assert_eq!(gl.gl_type, 0, "{format:?}");
+            assert_eq!(gl.gl_format, 0, "{format:?}");
+            assert_eq!(gl.gl_type_size, 1, "{format:?}");
+        }
+    }
+
+    #[test]
+    fn srgb_flavour_differs_from_its_linear_twin() {
+        for &format in PixelFormat::value_variants() {
+            if format.is_srgb() {
+                assert_ne!(
+                    GLPixelFormat::from(format).gl_internal_format,
+                    GLPixelFormat::from(format.base_format()).gl_internal_format,
+                    "{format:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn internal_formats_are_unique_per_flavour() {
+        let formats = PixelFormat::value_variants();
+        for (i, a) in formats.iter().enumerate() {
+            for b in &formats[i + 1..] {
+                assert_ne!(
+                    GLPixelFormat::from(*a).gl_internal_format,
+                    GLPixelFormat::from(*b).gl_internal_format,
+                    "{a:?} and {b:?}"
+                );
+            }
+        }
+    }
+}

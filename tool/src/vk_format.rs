@@ -187,6 +187,7 @@ pub fn dfd(format: PixelFormat) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::expected;
     use clap::ValueEnum;
 
     fn words(bytes: &[u8]) -> Vec<u32> {
@@ -246,6 +247,48 @@ mod tests {
         ];
         for (format, vk) in expected {
             assert_eq!(vk_format(format), Some(vk), "{format:?}");
+        }
+    }
+
+    #[test]
+    fn all_vk_formats_match_the_vulkan_registry() {
+        for &format in PixelFormat::value_variants() {
+            assert_eq!(vk_format(format), expected(format).vk, "{format:?}");
+        }
+    }
+
+    #[test]
+    fn all_dfds_describe_their_format() {
+        for &format in PixelFormat::value_variants() {
+            let want = expected(format);
+            let words = words(&dfd(format).unwrap());
+            let transfer = words[3].to_le_bytes()[2];
+            let samples = &words[7..];
+            let sample_count = if matches!(
+                format.base_format(),
+                PixelFormat::Bc3 | PixelFormat::Bc5 | PixelFormat::Etc2Rgba8
+            ) {
+                2
+            } else {
+                1
+            };
+            let bits: u32 = samples.chunks(4).map(|s| (s[0] >> 16 & 0xff) + 1).sum();
+
+            assert_eq!(words[0] as usize, words.len() * 4, "{format:?} dfdTotalSize");
+            assert_eq!(words[2] >> 16, words[0] - 4, "{format:?} descriptorBlockSize");
+            assert_eq!(
+                transfer,
+                if want.srgb { KHR_DF_TRANSFER_SRGB } else { KHR_DF_TRANSFER_LINEAR },
+                "{format:?} transfer function"
+            );
+            assert_eq!(
+                words[4].to_le_bytes(),
+                [want.block.0 as u8 - 1, want.block.1 as u8 - 1, 0, 0],
+                "{format:?} texelBlockDimension"
+            );
+            assert_eq!(words[5] as usize, want.bytes, "{format:?} bytesPlane0");
+            assert_eq!(samples.len(), sample_count * 4, "{format:?} sample count");
+            assert_eq!(bits as usize, want.bytes * 8, "{format:?} sample bits");
         }
     }
 

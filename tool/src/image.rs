@@ -499,6 +499,31 @@ mod tests {
     }
 
     #[test]
+    fn level_sizes_are_whole_blocks_for_every_format() {
+        use crate::test_support::expected;
+        use clap::ValueEnum;
+
+        for &format in PixelFormat::value_variants() {
+            let want = expected(format);
+            for (w, h) in [(1, 1), (5, 7), (13, 1), (4, 4), (17, 9)] {
+                let image = Image::new(ImageKind::D2(w, h), format, MipOption::Full).unwrap();
+                let (mut lw, mut lh) = (w, h);
+                for level in image.iter() {
+                    assert_eq!(level.dimensions(), Dimensions::D2(lw, lh));
+                    assert_eq!(
+                        level.byte_len(),
+                        want.level_bytes(lw, lh),
+                        "{format:?} {w}x{h} level {lw}x{lh}"
+                    );
+                    lw = (lw / 2).max(1);
+                    lh = (lh / 2).max(1);
+                }
+                assert_eq!(image.mip_level_count(), 32 - w.max(h).leading_zeros());
+            }
+        }
+    }
+
+    #[test]
     fn mip_dimensions_of_non_square_image() {
         let image = Image::new(ImageKind::D2(64, 4), PixelFormat::Rgba8Unorm, MipOption::Full)
             .unwrap();

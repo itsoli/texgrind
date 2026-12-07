@@ -405,3 +405,58 @@ impl From<ResizeFilter> for resize::ResizeAlg {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::expected;
+
+    #[test]
+    fn selectable_formats_are_unique_and_compressed() {
+        let formats = PixelFormat::value_variants();
+        assert_eq!(formats.len(), 41);
+        for (i, format) in formats.iter().enumerate() {
+            assert!(!formats[..i].contains(format), "{format:?} listed twice");
+            assert!(format.is_compressed(), "{format:?}");
+        }
+    }
+
+    #[test]
+    fn block_and_byte_sizes_match_the_specs() {
+        for &format in PixelFormat::value_variants() {
+            let want = expected(format);
+            let (block, bytes) = format.describe();
+            assert_eq!(
+                block,
+                BlockSize::D2(want.block.0 as u8, want.block.1 as u8),
+                "{format:?}"
+            );
+            assert_eq!(bytes, want.bytes, "{format:?}");
+        }
+    }
+
+    #[test]
+    fn color_space_matches_the_srgb_suffix() {
+        for &format in PixelFormat::value_variants() {
+            let want = expected(format).srgb;
+            assert_eq!(format.is_srgb(), want, "{format:?}");
+            assert_eq!(format.is_srgb(), format!("{format:?}").ends_with("Srgb"));
+            let color_space = if want { ColorSpace::Srgb } else { ColorSpace::Linear };
+            assert_eq!(format.color_space(), color_space, "{format:?}");
+        }
+    }
+
+    #[test]
+    fn base_format_is_the_linear_twin() {
+        for &format in PixelFormat::value_variants() {
+            let base = format.base_format();
+            assert!(!base.is_srgb(), "{format:?}");
+            assert_eq!(base.base_format(), base, "{format:?}");
+            assert_eq!(base.describe(), format.describe(), "{format:?}");
+            assert_eq!(base.compression_format(), format.compression_format());
+            if !format.is_srgb() {
+                assert_eq!(base, format);
+            }
+        }
+    }
+}
