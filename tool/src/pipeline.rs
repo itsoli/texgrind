@@ -94,7 +94,7 @@ mod tests {
         for (dst, src) in image
             .mut_view()
             .as_mut_slice()
-            .chunks_exact_mut(4)
+            .as_chunks_mut::<4>().0.iter_mut()
             .zip(pixels)
         {
             dst.copy_from_slice(src);
@@ -135,7 +135,7 @@ mod tests {
         let result = prepare(image, &options(&["bc7", "--pot", "-m"])).unwrap();
         assert_eq!(result.mip_level_count(), 3);
         for level in result.iter() {
-            for pixel in level.as_slice().chunks_exact(4) {
+            for pixel in level.as_slice().as_chunks::<4>().0.iter() {
                 assert_pixel_near(pixel, [200, 100, 50, 128], 2);
             }
         }
@@ -146,7 +146,7 @@ mod tests {
         let image = rgba8_image(5, 3, PixelFormat::Rgba8UnormSrgb, &[[5, 5, 5, 255]; 15]);
         let result = prepare(image, &options(&["bc1-srgb", "--square=-"])).unwrap();
         assert_eq!((result.width(), result.height()), (3, 3));
-        for pixel in result.view().as_slice().chunks_exact(4) {
+        for pixel in result.view().as_slice().as_chunks::<4>().0.iter() {
             assert_pixel_near(pixel, [5, 5, 5, 255], 1);
         }
     }
@@ -157,7 +157,7 @@ mod tests {
         let result = prepare(image, &options(&["bc1-srgb", "-m"])).unwrap();
         assert_eq!(result.mip_level_count(), 4);
         for level in result.iter() {
-            for pixel in level.as_slice().chunks_exact(4) {
+            for pixel in level.as_slice().as_chunks::<4>().0.iter() {
                 assert_pixel_near(pixel, [5, 5, 5, 255], 1);
             }
         }
@@ -179,7 +179,7 @@ mod tests {
         let image = rgba8_image(2, 2, PixelFormat::Rgba8Unorm, &[[128, 128, 255, 255]; 4]);
         let result = prepare(image, &options(&["bc5", "-m"])).unwrap();
         for level in result.iter() {
-            for pixel in level.as_slice().chunks_exact(4) {
+            for pixel in level.as_slice().as_chunks::<4>().0.iter() {
                 assert_pixel_near(pixel, [128, 128, 255, 255], 0);
             }
         }
@@ -190,7 +190,7 @@ mod tests {
         let image = rgba8_image(2, 2, PixelFormat::Rgba8UnormSrgb, &[[128, 128, 128, 200]; 4]);
         let result = prepare(image, &options(&["bc5", "-c", "srgb"])).unwrap();
         assert_eq!(result.format(), PixelFormat::Rgba8Unorm);
-        for pixel in result.view().as_slice().chunks_exact(4) {
+        for pixel in result.view().as_slice().as_chunks::<4>().0.iter() {
             assert_pixel_near(pixel, [55, 55, 55, 200], 1);
         }
     }
@@ -200,7 +200,7 @@ mod tests {
         let image = rgba8_image(2, 2, PixelFormat::Rgba8Unorm, &[[55, 0, 255, 200]; 4]);
         let result = prepare(image, &options(&["bc7-srgb", "-c", "linear"])).unwrap();
         assert_eq!(result.format(), PixelFormat::Rgba8UnormSrgb);
-        for pixel in result.view().as_slice().chunks_exact(4) {
+        for pixel in result.view().as_slice().as_chunks::<4>().0.iter() {
             assert_pixel_near(pixel, [128, 0, 255, 200], 1);
         }
     }

@@ -376,7 +376,7 @@ impl Encoder for AstcEncoder {
         dst: &mut [u8],
     ) -> result::Result<(), CodecError> {
         let (_, _, dim_z) = dim.to_tuple(1);
-        if src.is_empty() || src.len() % dim_z as usize != 0 {
+        if src.is_empty() || !src.len().is_multiple_of(dim_z as usize) {
             return Err(CodecError::Specific("invalid src len".to_string()));
         }
         let slices: Vec<*mut c_void> = src
