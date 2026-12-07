@@ -1,5 +1,6 @@
 use clap::ValueEnum;
 use fast_image_resize as resize;
+use std::path::Path;
 
 /// Resizing filter to use.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -152,6 +153,32 @@ pub enum ColorSpace {
     Linear,
     /// sRGB
     Srgb,
+}
+
+/// Output file format.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
+pub enum Container {
+    /// KTX 1.0
+    Ktx,
+    /// KTX 2.0
+    Ktx2,
+}
+
+impl Container {
+    pub fn from_path(path: &Path) -> Option<Self> {
+        let extension = path.extension()?.to_str()?;
+        Self::value_variants()
+            .iter()
+            .copied()
+            .find(|container| extension.eq_ignore_ascii_case(container.name()))
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Ktx => "ktx",
+            Self::Ktx2 => "ktx2",
+        }
+    }
 }
 
 #[allow(dead_code)]

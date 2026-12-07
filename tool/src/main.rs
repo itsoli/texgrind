@@ -1,6 +1,6 @@
 use std::error;
 use std::fs::File;
-use std::io::{stdin, stdout};
+use std::io::{stdin, stdout, Write};
 use std::result;
 
 mod args;
@@ -11,12 +11,15 @@ mod imageio;
 mod imageops;
 mod io;
 mod ktx;
+mod ktx2;
 mod pipeline;
 mod types;
 mod util;
+mod vk_format;
 
 use codec::create_encoder;
 use image::{Image, ImageKind, MipOption};
+use types::Container;
 
 type Result<T> = result::Result<T, Box<dyn error::Error>>;
 
@@ -52,14 +55,40 @@ fn main() -> Result<()> {
         encoder.encode_image(input.dimensions(), input.as_slice(), output.as_mut_slice())?;
     }
 
+    if let Some(implied) = options.extension_container_conflict() {
+        eprintln!(
+            "warning: output file extension suggests {} but --container selects {}",
+            implied.name(),
+            options.resolved_container().name()
+        );
+    }
+
+    let container = options.resolved_container();
     let ktx_options = ktx::KtxOptions {
         yflipped: options.yflip,
     };
     if let Some(output) = options.output {
-        ktx::write(&output_image, ktx_options, &mut File::create(output)?)?;
+        write_container(
+            container,
+            &output_image,
+            ktx_options,
+            &mut File::create(output)?,
+        )?;
     } else {
-        ktx::write(&output_image, ktx_options, &mut stdout())?;
+        write_container(container, &output_image, ktx_options, &mut stdout())?;
     }
 
     Ok(())
+}
+
+fn write_container<W: Write>(
+    container: Container,
+    image: &Image,
+    options: ktx::KtxOptions,
+    w: &mut W,
+) -> result::Result<(), ktx::KtxError> {
+    match container {
+        Container::Ktx => ktx::write(image, options, w),
+        Container::Ktx2 => ktx2::write(image, options, w),
+    }
 }

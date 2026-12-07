@@ -1,4 +1,4 @@
-use crate::types::{ColorSpace, PixelFormat, ResizeFilter};
+use crate::types::{ColorSpace, Container, PixelFormat, ResizeFilter};
 
 use clap::{self, builder::PossibleValue, Parser, ValueEnum};
 use std::path::PathBuf;
@@ -181,6 +181,9 @@ pub(crate) struct Options {
     /// Ouput file (write to standard output if omitted)
     #[clap(short, long, value_parser)]
     pub output: Option<PathBuf>,
+    /// Output file format (default: from the extension of -o, else ktx2)
+    #[clap(long, value_enum)]
+    pub container: Option<Container>,
     /// A float value between 0 (fastest) and 100 (best quality) controlling the
     /// quality vs performance trade-off (ignored for ETC formats)
     #[clap(short, long, default_value = "80")]
@@ -212,6 +215,18 @@ impl Options {
     pub fn resolved_input_color_space(&self) -> ColorSpace {
         self.input_color_space
             .unwrap_or_else(|| self.format.color_space())
+    }
+
+    pub fn resolved_container(&self) -> Container {
+        self.container
+            .or_else(|| self.output.as_deref().and_then(Container::from_path))
+            .unwrap_or(Container::Ktx2)
+    }
+
+    /// The container implied by the output extension, if it contradicts an explicit `--container`.
+    pub fn extension_container_conflict(&self) -> Option<Container> {
+        let requested = self.container?;
+        Container::from_path(self.output.as_deref()?).filter(|&implied| implied != requested)
     }
 }
 
@@ -248,5 +263,55 @@ mod tests {
     #[test]
     fn mipmaps_rejects_zero() {
         assert!(try_parse(&["bc7", "-m=0"]).is_err());
+    }
+
+    fn container(args: &[&str]) -> Container {
+        try_parse(args).unwrap().resolved_container()
+    }
+
+    #[test]
+    fn container_defaults_to_ktx2() {
+        assert_eq!(container(&["bc7"]), Container::Ktx2);
+        assert_eq!(container(&["bc7", "-o", "a.bin"]), Container::Ktx2);
+        assert_eq!(container(&["bc7", "-o", "a"]), Container::Ktx2);
+    }
+
+    #[test]
+    fn container_follows_output_extension() {
+        assert_eq!(container(&["bc7", "-o", "a.ktx"]), Container::Ktx);
+        assert_eq!(container(&["bc7", "-o", "a.ktx2"]), Container::Ktx2);
+        assert_eq!(container(&["bc7", "-o", "a.KTX"]), Container::Ktx);
+    }
+
+    #[test]
+    fn container_flag_overrides_extension() {
+        assert_eq!(
+            container(&["bc7", "--container", "ktx", "-o", "a.ktx2"]),
+            Container::Ktx
+        );
+        assert_eq!(container(&["bc7", "--container=ktx2"]), Container::Ktx2);
+    }
+
+    #[test]
+    fn container_rejects_unknown_value() {
+        assert!(try_parse(&["bc7", "--container", "ktx3"]).is_err());
+    }
+
+    #[test]
+    fn conflict_is_reported_only_for_contradicting_extension() {
+        let conflict = |args: &[&str]| try_parse(args).unwrap().extension_container_conflict();
+        assert_eq!(
+            conflict(&["bc7", "--container", "ktx2", "-o", "a.ktx"]),
+            Some(Container::Ktx)
+        );
+        assert_eq!(
+            conflict(&["bc7", "--container", "ktx", "-o", "a.ktx"]),
+            None
+        );
+        assert_eq!(conflict(&["bc7", "-o", "a.ktx"]), None);
+        assert_eq!(
+            conflict(&["bc7", "--container", "ktx", "-o", "a.bin"]),
+            None
+        );
     }
 }

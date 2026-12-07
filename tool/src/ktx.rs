@@ -1,6 +1,7 @@
 use crate::gl_format::GLPixelFormat;
 use crate::image::{Image, ImageKind};
 use crate::io::Writer;
+use crate::types::PixelFormat;
 use crate::util::align_to;
 
 use std::result::Result;
@@ -32,6 +33,7 @@ pub enum KtxError {
     InvalidDepth,
     InvalidNumberOfMipMapLevels,
     InvalidNumberOfLayers,
+    UnsupportedFormat(PixelFormat),
     IoError(io::Error),
 }
 
@@ -46,6 +48,7 @@ impl fmt::Display for KtxError {
             InvalidDepth => write!(fmt, "Invalid depth"),
             InvalidNumberOfMipMapLevels => write!(fmt, "Invalid number of mipmap levels"),
             InvalidNumberOfLayers => write!(fmt, "Invalid number of layers"),
+            UnsupportedFormat(format) => write!(fmt, "Format {:?} is not supported", format),
             IoError(err) => write!(fmt, "{}", err),
         }
     }
@@ -94,17 +97,23 @@ pub fn validate(image: &Image) -> Result<(), KtxError> {
     Ok(())
 }
 
-pub fn write<W: io::Write>(image: &Image, options: KtxOptions, w: &mut W) -> Result<(), KtxError> {
-    validate(image)?;
-
-    let (width, height, depth, array_layers, faces) = match image.kind() {
+/// Header fields shared by KTX 1 and 2: width, height, depth, array layers, faces.
+/// Unused dimensions are 0 (faces is 1 or 6).
+pub fn header_dimensions(kind: ImageKind) -> (u32, u32, u32, u32, u32) {
+    match kind {
         ImageKind::D1(w) => (w, 0, 0, 0, 1),
         ImageKind::D2(w, h) => (w, h, 0, 0, 1),
         ImageKind::D2Array(w, h, l) => (w, h, 0, l, 1),
         ImageKind::Cube(w, h) => (w, h, 0, 0, 6),
         ImageKind::CubeArray(w, h, l) => (w, h, 0, l, 6),
         ImageKind::D3(w, h, d) => (w, h, d, 0, 1),
-    };
+    }
+}
+
+pub fn write<W: io::Write>(image: &Image, options: KtxOptions, w: &mut W) -> Result<(), KtxError> {
+    validate(image)?;
+
+    let (width, height, depth, array_layers, faces) = header_dimensions(image.kind());
     let is_non_array_cube = matches!(image.kind(), ImageKind::Cube(_, _));
 
     let key_value_pairs = [[
