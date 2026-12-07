@@ -39,5 +39,6 @@ fn main() {
         .woff()
         .compile("bc7e");
 
+    println!("cargo:rerun-if-changed=vendor");
     println!("cargo:rerun-if-changed=build.rs");
 }
