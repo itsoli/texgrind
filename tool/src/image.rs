@@ -331,7 +331,7 @@ impl Image {
 
     pub fn iter(&self) -> impl Iterator<Item = ImageView<'_>> {
         ImageViewIterator {
-            slice: self.buffer.as_slice(),
+            buffer: self.buffer.as_slice(),
             element: self.elements.iter(),
         }
     }
@@ -339,6 +339,7 @@ impl Image {
     pub fn iter_mut(&mut self) -> impl Iterator<Item = ImageViewMut<'_>> {
         ImageViewIteratorMut {
             slice: self.buffer.as_mut_slice(),
+            consumed: 0,
             element: self.elements.iter_mut(),
         }
     }
@@ -377,7 +378,7 @@ impl Iterator for ImageContainerIterator {
 }
 
 struct ImageViewIterator<'a> {
-    slice: &'a [u8],
+    buffer: &'a [u8],
     element: slice::Iter<'a, ImageElement>,
 }
 
@@ -385,22 +386,20 @@ impl<'a> Iterator for ImageViewIterator<'a> {
     type Item = ImageView<'a>;
     fn next(&mut self) -> Option<Self::Item> {
         match self.element.next() {
-            Some(e) => {
-                let (first, rest) = mem::take(&mut self.slice).split_at(e.len);
-                self.slice = rest;
-                Some(ImageView {
-                    dimensions: e.dimensions,
-                    format: e.format,
-                    data: first,
-                })
-            }
+            Some(e) => Some(ImageView {
+                dimensions: e.dimensions,
+                format: e.format,
+                data: &self.buffer[e.offset..e.offset + e.len],
+            }),
             None => None,
         }
     }
 }
 
 struct ImageViewIteratorMut<'a> {
+    /// remaining buffer, starting at offset `consumed`
     slice: &'a mut [u8],
+    consumed: usize,
     element: slice::IterMut<'a, ImageElement>,
 }
 
@@ -409,8 +408,11 @@ impl<'a> Iterator for ImageViewIteratorMut<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         match self.element.next() {
             Some(e) => {
-                let (first, rest) = mem::take(&mut self.slice).split_at_mut(e.len);
+                let padding = e.offset - self.consumed;
+                let (_, rest) = mem::take(&mut self.slice).split_at_mut(padding);
+                let (first, rest) = rest.split_at_mut(e.len);
                 self.slice = rest;
+                self.consumed = e.offset + e.len;
                 Some(ImageViewMut {
                     dimensions: e.dimensions,
                     format: &mut e.format,
@@ -425,6 +427,38 @@ impl<'a> Iterator for ImageViewIteratorMut<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// two 3 byte elements, each followed by one byte of padding
+    fn padded_image() -> Image {
+        let element = |offset| ImageElement {
+            offset,
+            len: 3,
+            dimensions: Dimensions::D2(1, 1),
+            format: PixelFormat::Rgba8Unorm,
+        };
+        Image {
+            kind: ImageKind::D2(1, 1),
+            mip_level_count: 2,
+            buffer: vec![1, 2, 3, 0, 4, 5, 6, 0],
+            elements: vec![element(0), element(4)],
+        }
+    }
+
+    #[test]
+    fn iter_skips_padding() {
+        let image = padded_image();
+        let data: Vec<&[u8]> = image.iter().map(|v| v.data).collect();
+        assert_eq!(data, [&[1, 2, 3][..], &[4, 5, 6][..]]);
+    }
+
+    #[test]
+    fn iter_mut_skips_padding() {
+        let mut image = padded_image();
+        for (i, mut view) in image.iter_mut().enumerate() {
+            view.as_mut_slice().fill(10 + i as u8);
+        }
+        assert_eq!(image.buffer, [10, 10, 10, 0, 11, 11, 11, 0]);
+    }
 
     #[test]
     fn mip_dimensions_never_reach_zero() {
