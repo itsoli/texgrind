@@ -256,7 +256,8 @@ impl Context {
             astcenc_context_alloc,
             &config,
             thread_count as std::os::raw::c_uint,
-            context.as_mut_ptr()
+            context.as_mut_ptr(),
+            std::ptr::null()
         )?;
         let context = unsafe { context.assume_init() };
 

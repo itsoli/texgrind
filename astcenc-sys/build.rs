@@ -38,12 +38,13 @@ fn main() {
     let mut cmake_config = cmake::Config::new("vendor");
     cmake_config
         .build_target(lib_target)
-        .define("ISA_AVX2", bool_str(isa == "avx2"))
-        .define("ISA_SSE41", bool_str(isa == "sse4.1"))
-        .define("ISA_SSE2", bool_str(isa == "sse2"))
-        .define("ISA_NEON", bool_str(isa == "neon"))
-        .define("ISA_NATIVE", bool_str(isa == "native"))
-        .define("CLI", "OFF");
+        .define("ASTCENC_ISA_AVX2", bool_str(isa == "avx2"))
+        .define("ASTCENC_ISA_SSE41", bool_str(isa == "sse4.1"))
+        .define("ASTCENC_ISA_SSE2", bool_str(isa == "sse2"))
+        .define("ASTCENC_ISA_NEON", bool_str(isa == "neon"))
+        .define("ASTCENC_ISA_NATIVE", bool_str(isa == "native"))
+        .define("ASTCENC_CLI", "OFF")
+        .define("ASTCENC_WERROR", "OFF");
     if target_env == "msvc" {
         cmake_config
             .static_crt(true)
@@ -84,5 +85,6 @@ fn main() {
         .expect("Could not write bindings");
 
     println!("cargo:rerun-if-changed=wrapper.h");
+    println!("cargo:rerun-if-changed=vendor");
     println!("cargo:rerun-if-changed=build.rs");
 }
