@@ -188,8 +188,8 @@ pub(crate) struct Options {
     /// Interpolation filter to use when resizing
     #[clap(long, value_enum, default_value = "lanczos3")]
     pub filter: ResizeFilter,
-    /// Number of mipmap levels to generate
-    #[clap(short, long, value_parser = clap::value_parser!(u32).range(1..))]
+    /// Generate mipmaps: all levels, or at most N with -m=N
+    #[clap(short, long, require_equals = true, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
     pub mipmaps: Option<Option<u32>>,
     /// Resize to power-of-two dimensions: up (+, default) or down (-)
     #[clap(long, value_enum, value_name = "+|-")]
@@ -231,11 +231,22 @@ mod tests {
     fn mipmaps_accepts_flag_and_count() {
         assert_eq!(try_parse(&["bc7"]).unwrap().mipmaps, None);
         assert_eq!(try_parse(&["bc7", "-m"]).unwrap().mipmaps, Some(None));
-        assert_eq!(try_parse(&["bc7", "-m", "3"]).unwrap().mipmaps, Some(Some(3)));
+        assert_eq!(try_parse(&["bc7", "-m=3"]).unwrap().mipmaps, Some(Some(3)));
+        assert_eq!(
+            try_parse(&["bc7", "--mipmaps=3"]).unwrap().mipmaps,
+            Some(Some(3))
+        );
+    }
+
+    #[test]
+    fn mipmaps_does_not_consume_following_argument() {
+        let options = try_parse(&["bc7", "-m", "in.png"]).unwrap();
+        assert_eq!(options.mipmaps, Some(None));
+        assert_eq!(options.input, Some(PathBuf::from("in.png")));
     }
 
     #[test]
     fn mipmaps_rejects_zero() {
-        assert!(try_parse(&["bc7", "-m", "0"]).is_err());
+        assert!(try_parse(&["bc7", "-m=0"]).is_err());
     }
 }
