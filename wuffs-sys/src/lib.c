@@ -7,7 +7,7 @@
 #define WUFFS_CONFIG__MODULE__PNG
 #define WUFFS_CONFIG__MODULE__ZLIB
 
-#include "../vendor/release/c/wuffs-v0.3.c"
+#include "../vendor/release/c/wuffs-v0.4.c"
 
 // wrappers for static inline functions
 
