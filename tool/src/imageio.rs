@@ -22,7 +22,7 @@ fn check_wuffs_status(status: wuffs_base__status__struct) -> Result<()> {
     Err(ImageError::WuffsError(cstr.to_str().unwrap().to_string()))
 }
 
-pub fn decode_rgba8<R: io::Read>(read: &mut R, color_space: Option<ColorSpace>) -> Result<Image> {
+pub fn decode_rgba8<R: io::Read>(read: &mut R, color_space: ColorSpace) -> Result<Image> {
     unsafe {
         let mut src_buffer = Vec::new();
         read.read_to_end(&mut src_buffer)?;
@@ -49,8 +49,8 @@ pub fn decode_rgba8<R: io::Read>(read: &mut R, color_space: Option<ColorSpace>) 
         //     != WUFFS_BASE__PIXEL_ALPHA_TRANSPARENCY__OPAQUE;
 
         let pixel_format = match color_space {
-            Some(ColorSpace::Linear) => PixelFormat::Rgba8Unorm,
-            Some(ColorSpace::Srgb) | None => PixelFormat::Rgba8UnormSrgb,
+            ColorSpace::Linear => PixelFormat::Rgba8Unorm,
+            ColorSpace::Srgb => PixelFormat::Rgba8UnormSrgb,
         };
 
         let width = wuffs_base__pixel_config__width_(&image_config.pixcfg);

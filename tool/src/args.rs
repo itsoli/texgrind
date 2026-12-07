@@ -174,7 +174,8 @@ pub(crate) struct Options {
     /// Input file (read from standard input stream if omitted)
     #[clap(name = "INPUT", value_parser)]
     pub input: Option<PathBuf>,
-    /// Explicitly set color space of input data
+    /// Color space of the input data; converted if it differs from the output
+    /// format's (default: same as the output format, data is not converted)
     #[clap(short = 'c', long, value_enum)]
     pub input_color_space: Option<ColorSpace>,
     /// Ouput file (write to standard output if omitted)
@@ -205,6 +206,13 @@ pub(crate) struct Options {
     // /// Verbose mode (-v, -vv, -vvv, etc.)
     // #[clap(short, long, parse(from_occurrences))]
     // pub verbose: u8,
+}
+
+impl Options {
+    pub fn resolved_input_color_space(&self) -> ColorSpace {
+        self.input_color_space
+            .unwrap_or_else(|| self.format.color_space())
+    }
 }
 
 pub(crate) fn parse() -> Options {

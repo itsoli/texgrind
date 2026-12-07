@@ -82,7 +82,7 @@ pub fn prepare(mut input_image: Image, options: &Options) -> Result<Image> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::PixelFormat;
+    use crate::types::{ColorSpace, PixelFormat};
     use clap::Parser;
 
     fn options(args: &[&str]) -> Options {
@@ -160,6 +160,38 @@ mod tests {
             for pixel in level.as_slice().chunks_exact(4) {
                 assert_pixel_near(pixel, [5, 5, 5, 255], 1);
             }
+        }
+    }
+
+    #[test]
+    fn input_color_space_defaults_to_output_format() {
+        assert_eq!(options(&["bc5"]).resolved_input_color_space(), ColorSpace::Linear);
+        assert_eq!(options(&["bc7-srgb"]).resolved_input_color_space(), ColorSpace::Srgb);
+        assert_eq!(
+            options(&["bc5", "-c", "srgb"]).resolved_input_color_space(),
+            ColorSpace::Srgb
+        );
+    }
+
+    #[test]
+    fn data_texture_values_pass_through_unchanged() {
+        // main decodes with the output format's color space unless told otherwise
+        let image = rgba8_image(2, 2, PixelFormat::Rgba8Unorm, &[[128, 128, 255, 255]; 4]);
+        let result = prepare(image, &options(&["bc5", "-m"])).unwrap();
+        for level in result.iter() {
+            for pixel in level.as_slice().chunks_exact(4) {
+                assert_pixel_near(pixel, [128, 128, 255, 255], 0);
+            }
+        }
+    }
+
+    #[test]
+    fn explicit_color_space_converts_values() {
+        let image = rgba8_image(2, 2, PixelFormat::Rgba8UnormSrgb, &[[128, 128, 128, 200]; 4]);
+        let result = prepare(image, &options(&["bc5", "-c", "srgb"])).unwrap();
+        assert_eq!(result.format(), PixelFormat::Rgba8Unorm);
+        for pixel in result.view().as_slice().chunks_exact(4) {
+            assert_pixel_near(pixel, [55, 55, 55, 200], 1);
         }
     }
 }

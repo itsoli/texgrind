@@ -313,6 +313,14 @@ impl PixelFormat {
         )
     }
 
+    pub fn color_space(self) -> ColorSpace {
+        if self.is_srgb() {
+            ColorSpace::Srgb
+        } else {
+            ColorSpace::Linear
+        }
+    }
+
     pub fn compression_format(self) -> Option<CompressionFormat> {
         use PixelFormat::*;
         match self {

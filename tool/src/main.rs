@@ -30,10 +30,11 @@ fn main() -> Result<()> {
             .unwrap();
     }
 
+    let input_color_space = options.resolved_input_color_space();
     let input_image = if let Some(input) = &options.input {
-        imageio::decode_rgba8(&mut File::open(input)?, options.input_color_space)
+        imageio::decode_rgba8(&mut File::open(input)?, input_color_space)
     } else {
-        imageio::decode_rgba8(&mut stdin(), options.input_color_space)
+        imageio::decode_rgba8(&mut stdin(), input_color_space)
     }?;
 
     let input_image = pipeline::prepare(input_image, &options)?;
